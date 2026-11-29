@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { X, MapPin, Navigation, Check, Search, Loader2, Compass, ZoomIn, ZoomOut, RotateCcw, ExternalLink } from 'lucide-react';
+import { X, MapPin, Navigation, Check, Search, Loader2, Compass, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
 import { LocationCoords } from '../types';
+import { command } from '../utils/commandApi';
+
+const newPlacesSession = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`.padEnd(16, '0').slice(0, 32);
 
 export type LocationContextType = 'kitchen' | 'restaurant' | 'delivery' | 'address' | 'generic';
 
@@ -50,8 +53,6 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
   initialAddress,
   onConfirmLocation,
 }) => {
-  if (!isOpen) return null;
-
   // Determine effective context from props or title
   const effectiveContext = useMemo<LocationContextType>(() => {
     if (locationType) return locationType;
@@ -113,6 +114,9 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
   const [isGeocoding, setIsGeocoding] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [placesSession, setPlacesSession] = useState(newPlacesSession);
+  const [placeSuggestions, setPlaceSuggestions] = useState<Array<{placeId:string;title:string;subtitle:string;fullAddress:string}>>([]);
+  const [placesLoading, setPlacesLoading] = useState(false);
   const [hasGoogleMapsLoaded, setHasGoogleMapsLoaded] = useState(false);
   const [vectorZoom, setVectorZoom] = useState<number>(1);
 
@@ -121,6 +125,44 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
   const mapInstanceRef = useRef<any>(null);
   const markerInstanceRef = useRef<any>(null);
   const vectorSvgRef = useRef<SVGSVGElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const query = searchQuery.trim();
+    if (query.length < 2) {
+      setPlaceSuggestions([]);
+      setPlacesLoading(false);
+      return;
+    }
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      setPlacesLoading(true);
+      void command('/v1/maps/autocomplete', { input: query, sessionToken: placesSession }, undefined, false)
+        .then((result) => { if (alive) setPlaceSuggestions(result.suggestions || []); })
+        .catch(() => { if (alive) setPlaceSuggestions([]); })
+        .finally(() => { if (alive) setPlacesLoading(false); });
+    }, 300);
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, [isOpen, searchQuery, placesSession]);
+
+  const chooseGooglePlace = async (place: {placeId:string;title:string;subtitle:string;fullAddress:string}) => {
+    setPlacesLoading(true);
+    setGpsError(null);
+    try {
+      const result = await command('/v1/maps/details', { placeId: place.placeId, sessionToken: placesSession }, undefined, false);
+      const coords = result.coords as LocationCoords;
+      setAreaName(result.area || place.title);
+      setLandmarkDetails(result.address || place.fullAddress || place.subtitle);
+      setSearchQuery('');
+      setPlaceSuggestions([]);
+      setPlacesSession(newPlacesSession());
+      updateMapPosition(coords, true);
+    } catch {
+      setGpsError('Could not load that place. Try another search or select a map pin.');
+    } finally {
+      setPlacesLoading(false);
+    }
+  };
 
   // Helper: Find nearest Monrovia landmark by Euclidean distance on lat/lng
   const findNearestMonroviaNeighborhood = (coords: LocationCoords): string => {
@@ -394,6 +436,8 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
 
   const activeSvgPt = coordsToSvg(selectedCoords);
 
+  if (!isOpen) return null;
+
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-fade-in overflow-y-auto"
@@ -434,10 +478,21 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search Monrovia (Sinkor, Broad St, Mamba Point, ELWA, Duala)..."
+              placeholder="Search Google Places or select a nearby area"
               className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold text-[#111827] focus:outline-none focus:border-[#06C167] focus:bg-white transition-all"
             />
           </div>
+          {(placeSuggestions.length > 0 || placesLoading) && (
+            <div className="mt-2 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg">
+              {placesLoading && placeSuggestions.length === 0 && <p className="px-3 py-2 text-xs text-gray-500">Searching Google Places…</p>}
+              {placeSuggestions.map((place) => (
+                <button key={place.placeId} type="button" onClick={() => void chooseGooglePlace(place)} className="flex w-full items-start gap-2 border-b border-gray-100 px-3 py-2 text-left last:border-b-0 hover:bg-gray-50">
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#06C167]" />
+                  <span className="min-w-0"><b className="block truncate text-xs text-gray-900">{place.title}</b><small className="block truncate text-[11px] text-gray-500">{place.subtitle || place.fullAddress}</small></span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Quick Area Filter Pills & GPS */}
@@ -665,7 +720,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
           )}
         </div>
 
-        {/* Selected Coordinates & Address Form */}
+        {/* Selected place and address */}
         <div className="p-4 bg-white border-t border-gray-100 space-y-3 shrink-0">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div className="space-y-1">
@@ -693,22 +748,6 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                 className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-[#111827] focus:outline-none focus:border-[#06C167]"
               />
             </div>
-          </div>
-
-          {/* Coordinates Bar */}
-          <div className="flex items-center justify-between text-[11px] text-gray-500 font-mono px-1">
-            <span className="text-[10px] text-gray-500">
-              📍 {selectedCoords.lat.toFixed(4)}° N, {selectedCoords.lng.toFixed(4)}° W
-            </span>
-            <a
-              href={`https://www.google.com/maps?q=${selectedCoords.lat},${selectedCoords.lng}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[#06C167] font-bold hover:underline font-sans flex items-center gap-1"
-            >
-              <span>Preview Google Maps</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
           </div>
 
           {/* Confirm Button */}

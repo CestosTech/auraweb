@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { command } from "../utils/commandApi";
 import { usePlatform, go } from "./context";
+import { useAuth } from "../context/AuthContext";
 import { useRemote, friendly } from "./hooks";
 import { Row, money, label, imageOf, nameOf } from "./model";
 import {
@@ -37,18 +38,21 @@ const kinds = [
   ["supermarket", "Supermarket"],
   ["property", "Homes & real estate"],
   ["motors", "Motors dealer"],
-  ["lifestyle", "Lifestyle seller"],
+  ["lifestyle", "Shopping seller"],
   ["driver", "Delivery rider"],
   ["rides", "Ride operator"],
 ];
 export function BusinessCenter({
   initialId,
   initialKind,
+  initialCreate = false,
 }: {
   initialId?: string;
   initialKind?: string;
+  initialCreate?: boolean;
 }) {
   const portals = useRemote("/v1/portals"),
+    { user } = useAuth(),
     { requireLogin } = usePlatform(),
     [selected, setSelected] = useState<Row | null>(null),
     [register, setRegister] = useState(false),
@@ -56,11 +60,28 @@ export function BusinessCenter({
     [name, setName] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null),
-    [firstProfile, setFirstProfile] = useState(false);
+    [firstProfile, setFirstProfile] = useState(false),
+    [firstCreate, setFirstCreate] = useState(initialCreate);
   const key = useRef(crypto.randomUUID());
+  const createFlowStarted = useRef(false);
   useEffect(() => {
-    void requireLogin();
-  }, []);
+    if (!user) void requireLogin();
+    else portals.reload();
+  }, [user]);
+  useEffect(() => {
+    if (!initialCreate || !initialKind || !user || !portals.data || createFlowStarted.current) return;
+    createFlowStarted.current = true;
+    const own = (portals.data.associations || []).filter(
+      (a: Row) => a.kind === initialKind && ["active", "pending"].includes(a.status),
+    );
+    if (own.length === 1) {
+      setFirstCreate(true);
+      setSelected(own[0]);
+    } else if (own.length === 0) {
+      setKind(initialKind);
+      setRegister(true);
+    }
+  }, [initialCreate, initialKind, user, portals.data]);
   useEffect(() => {
     if (initialId && portals.data && !selected) {
       const a = portals.data.associations.find(
@@ -83,6 +104,7 @@ export function BusinessCenter({
       portals.reload();
       setSelected(response.association);
       setFirstProfile(true);
+      setFirstCreate(initialCreate);
       key.current = crypto.randomUUID();
     } catch (e) {
       setError(friendly(e));
@@ -103,6 +125,7 @@ export function BusinessCenter({
     const leave = () => {
       setSelected(null);
       setFirstProfile(false);
+      setFirstCreate(false);
       portals.reload();
     };
     return ["restaurant", "supermarket"].includes(selected.kind) ? (
@@ -110,25 +133,28 @@ export function BusinessCenter({
         association={selected}
         onBack={leave}
         initialProfile={firstProfile}
+        initialCreate={firstCreate}
       />
     ) : (
       <ListingWorkspace
         association={selected}
         onBack={leave}
         initialProfile={firstProfile}
+        initialCreate={firstCreate}
       />
     );
   }
   const links = (portals.data?.associations || []).filter(
-    (a: Row) => a.kind !== "customer",
+    (a: Row) => a.kind !== "customer" && (!initialKind || a.kind === initialKind),
   );
   return (
     <section className="a-page">
       <span className="a-eyebrow">ONE ACCOUNT. ROOM TO GROW.</span>
-      <h1>Your business workspace</h1>
+      <h1>{initialCreate ? "Start selling on Aura" : "Your business workspace"}</h1>
       <p>
-        Run your kitchen, shop or listings with the same Aura account you use
-        for shopping.
+        {initialCreate
+          ? `Set up ${kinds.find(([value]) => value === initialKind)?.[1] || "your business"}, then publish your first item.`
+          : "Run your kitchen, shop or listings with the same Aura account you use for shopping."}
       </p>
       <div className="a-row" style={{ margin: "24px 0", flexWrap: "wrap" }}>
         <Button
@@ -186,6 +212,7 @@ export function BusinessCenter({
           <Select
             label="Business type"
             value={kind}
+            disabled={initialCreate && !!initialKind}
             onChange={(v) => {
               setKind(v);
               key.current = crypto.randomUUID();
@@ -208,7 +235,7 @@ export function BusinessCenter({
           </p>
           <Notice error={error} />
           <Button disabled={busy || name.trim().length < 2} onClick={create}>
-            {busy ? "Registering..." : "Create workspace"}
+            {busy ? "Registering..." : initialCreate ? "Continue to business details" : "Create workspace"}
           </Button>
         </Dialog>
       )}
@@ -219,10 +246,12 @@ function CommerceWorkspace({
   association,
   onBack,
   initialProfile,
+  initialCreate,
 }: {
   association: Row;
   onBack: () => void;
   initialProfile: boolean;
+  initialCreate: boolean;
 }) {
   const id = association.merchantId,
     dash = useRemote(`/v1/business/${id}`, undefined, 8000),
@@ -240,6 +269,8 @@ function CommerceWorkspace({
     [error, setError] = useState<string | null>(null),
     [order, setOrder] = useState<string | null>(null);
   const asked = useRef(false),
+    createAsked = useRef(false),
+    profileCompleted = useRef(!initialProfile),
     grocery = association.kind === "supermarket";
   useEffect(() => {
     if (data && (initialProfile || data.profileRequired) && !asked.current) {
@@ -247,6 +278,12 @@ function CommerceWorkspace({
       setProfile(true);
     }
   }, [data]);
+  useEffect(() => {
+    if (!initialCreate || !data || data.profileRequired || !data.canManage || !profileCompleted.current || createAsked.current) return;
+    createAsked.current = true;
+    setTab("menu");
+    setItem({});
+  }, [data, initialCreate]);
   const toggleOpen = async () => {
     setBusy(true);
     try {
@@ -536,6 +573,7 @@ function CommerceWorkspace({
           items={data.menu || []}
           onClose={() => setProfile(false)}
           onSaved={() => {
+            profileCompleted.current = true;
             setProfile(false);
             dash.reload();
           }}
@@ -872,10 +910,12 @@ function ListingWorkspace({
   association,
   onBack,
   initialProfile,
+  initialCreate,
 }: {
   association: Row;
   onBack: () => void;
   initialProfile: boolean;
+  initialCreate: boolean;
 }) {
   const kind = association.kind === "motors" ? "motor" : association.kind,
     id = association.merchantId,
@@ -886,7 +926,9 @@ function ListingWorkspace({
     [editProfile, setEditProfile] = useState(false),
     [query, setQuery] = useState(""),
     [filter, setFilter] = useState("all");
-  const asked = useRef(false);
+  const asked = useRef(false),
+    createAsked = useRef(false),
+    profileCompleted = useRef(!initialProfile);
   useEffect(() => {
     if (
       profile.data &&
@@ -895,8 +937,13 @@ function ListingWorkspace({
     ) {
       asked.current = true;
       setEditProfile(true);
+    } else if (
+      initialCreate && profile.data && !profile.data.profileRequired && profileCompleted.current && !createAsked.current
+    ) {
+      createAsked.current = true;
+      setEditing({});
     }
-  }, [profile.data]);
+  }, [profile.data, initialCreate]);
   const rows = (list.data?.listings || [])
     .filter(
       (p: Row) =>
@@ -922,7 +969,7 @@ function ListingWorkspace({
               ? "HOMES"
               : kind === "motor"
                 ? "MOTORS"
-                : "LIFESTYLE"}{" "}
+                : "SHOPPING"}{" "}
             WORKSPACE
           </span>
           <h1>{profile.data?.profile?.name || association.name}</h1>
@@ -1006,6 +1053,7 @@ function ListingWorkspace({
           value={profile.data?.profile || { name: association.name }}
           onClose={() => setEditProfile(false)}
           onSaved={() => {
+            profileCompleted.current = true;
             setEditProfile(false);
             profile.reload();
           }}
@@ -1058,7 +1106,13 @@ function BusinessProfile({
     kind = association.kind === "motors" ? "motor" : association.kind,
     id = association.merchantId;
   const patch = (p: Row) => setData((old) => ({ ...old, ...p }));
-  const storefrontCategories = [...new Set(items.map((item) => String(item.categoryLabel || item.category || "").trim()).filter(Boolean))];
+  const storefrontCategories = [
+    ...new Set(
+      items
+        .map((item) => String(item.categoryLabel || item.category || "").trim())
+        .filter(Boolean),
+    ),
+  ];
   const fields = [
     "name",
     "neighborhood",
@@ -1084,10 +1138,10 @@ function BusinessProfile({
                 "closingTime",
                 "deliveryFeeUsd",
                 "minOrderUsd",
-              "logoImage",
-              "tagline",
-              "categoryOrder",
-              "featuredItemIds",
+                "logoImage",
+                "tagline",
+                "categoryOrder",
+                "featuredItemIds",
               ]
             : []),
         ]
@@ -1127,9 +1181,16 @@ function BusinessProfile({
         <section className="a-card" style={{ marginTop: 18 }}>
           <h3>Storefront</h3>
           <Field label="Short tagline">
-            <input maxLength={120} value={data.tagline || ""} onChange={(e) => patch({ tagline: e.target.value })} placeholder="What makes this place special?" />
+            <input
+              maxLength={120}
+              value={data.tagline || ""}
+              onChange={(e) => patch({ tagline: e.target.value })}
+              placeholder="What makes this place special?"
+            />
           </Field>
-          <span className="a-field"><span>Logo or profile image</span></span>
+          <span className="a-field">
+            <span>Logo or profile image</span>
+          </span>
           <MediaEditor
             scope={`/v1/business/${id}`}
             imagesOnly
@@ -1143,8 +1204,27 @@ function BusinessProfile({
               <p>Tap categories in the order customers should see them.</p>
               <div className="a-chips">
                 {storefrontCategories.map((category) => {
-                  const order = Array.isArray(data.categoryOrder) ? data.categoryOrder as string[] : [];
-                  return <button key={category} className={order.includes(category) ? "active" : ""} onClick={() => patch({ categoryOrder: order.includes(category) ? order.filter((v) => v !== category) : [...order, category] })}>{order.includes(category) ? `${order.indexOf(category) + 1}. ` : ""}{category}</button>;
+                  const order = Array.isArray(data.categoryOrder)
+                    ? (data.categoryOrder as string[])
+                    : [];
+                  return (
+                    <button
+                      key={category}
+                      className={order.includes(category) ? "active" : ""}
+                      onClick={() =>
+                        patch({
+                          categoryOrder: order.includes(category)
+                            ? order.filter((v) => v !== category)
+                            : [...order, category],
+                        })
+                      }
+                    >
+                      {order.includes(category)
+                        ? `${order.indexOf(category) + 1}. `
+                        : ""}
+                      {category}
+                    </button>
+                  );
                 })}
               </div>
             </>
@@ -1155,12 +1235,37 @@ function BusinessProfile({
               <p>Choose a few items to highlight on your storefront.</p>
               <div className="a-stack">
                 {items.slice(0, 40).map((item) => {
-                  const selected = Array.isArray(data.featuredItemIds) && data.featuredItemIds.includes(item.id);
-                  const atLimit = Array.isArray(data.featuredItemIds) && data.featuredItemIds.length >= 12;
-                  return <label className="a-row" key={item.id}><input type="checkbox" checked={selected} onChange={(e) => {
-                    const current = Array.isArray(data.featuredItemIds) ? data.featuredItemIds as string[] : [];
-                    patch({ featuredItemIds: e.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id) });
-                  }} disabled={!selected && atLimit} /><Photo src={imageOf(item)} alt="" style={{ width: 42, height: 42, borderRadius: 10 }} /><span>{nameOf(item)}</span></label>;
+                  const selected =
+                    Array.isArray(data.featuredItemIds) &&
+                    data.featuredItemIds.includes(item.id);
+                  const atLimit =
+                    Array.isArray(data.featuredItemIds) &&
+                    data.featuredItemIds.length >= 12;
+                  return (
+                    <label className="a-row" key={item.id}>
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        onChange={(e) => {
+                          const current = Array.isArray(data.featuredItemIds)
+                            ? (data.featuredItemIds as string[])
+                            : [];
+                          patch({
+                            featuredItemIds: e.target.checked
+                              ? [...current, item.id]
+                              : current.filter((id) => id !== item.id),
+                          });
+                        }}
+                        disabled={!selected && atLimit}
+                      />
+                      <Photo
+                        src={imageOf(item)}
+                        alt=""
+                        style={{ width: 42, height: 42, borderRadius: 10 }}
+                      />
+                      <span>{nameOf(item)}</span>
+                    </label>
+                  );
                 })}
               </div>
             </>
@@ -1326,6 +1431,7 @@ function ItemEditor({
       published: false,
       dealType: "rent",
       propertyType: "apartment",
+      isAgent: false,
       pricePeriod: "month",
       type: "sale",
       listingType: "sale",
@@ -1363,7 +1469,15 @@ function ItemEditor({
         ? ["Phones", "Computers", "Accessories", "Home appliances"]
         : data.department === "shoes"
           ? ["Sneakers", "Sandals", "Formal shoes", "Kids shoes"]
-          : ["Dresses", "Shirts", "Trousers", "Bags"]
+          : data.department === "beauty"
+            ? ["Skincare", "Haircare", "Makeup", "Fragrance"]
+            : data.department === "appliances"
+              ? ["Kitchen appliances", "Cooling", "Laundry", "Home appliances"]
+              : data.department === "accessories"
+                ? ["Bags", "Watches", "Jewelry", "Tech accessories"]
+                : data.department === "furniture"
+                  ? ["Living room", "Bedroom", "Dining", "Office"]
+                  : ["Dresses", "Shirts", "Trousers", "Bags"]
       : kind === "property"
         ? ["Apartment", "House", "Commercial", "Land"]
         : ["Cars", "SUVs", "Motorbikes", "Parts"];
@@ -1507,7 +1621,15 @@ function ItemEditor({
                   label="Department"
                   value={data.department}
                   onChange={(v) => patch({ department: v, category: v })}
-                  options={["electronics", "fashion", "shoes"]}
+                  options={[
+                    "electronics",
+                    "fashion",
+                    "shoes",
+                    "beauty",
+                    "appliances",
+                    "accessories",
+                    "furniture",
+                  ]}
                 />
                 <Select
                   label="Who is it for?"
@@ -1678,10 +1800,11 @@ function ItemEditor({
                 <Select
                   label="Property type"
                   value={data.propertyType}
-                  options={["apartment", "house", "commercial", "land"]}
+                  options={["apartment", "house", "commercial", "land", "shopping", "officeSpace"]}
                   onChange={(v) => patch({ propertyType: v })}
                 />
-                {data.propertyType !== "land" && (
+                <label className="a-row"><input type="checkbox" checked={data.isAgent === true} onChange={(event) => patch({ isAgent: event.target.checked })} /> I am a property agent</label>
+                {!["land", "shopping", "officeSpace"].includes(data.propertyType) && (
                   <div className="a-two">
                     {input("bedrooms", "Bedrooms", "number")}
                     {input("bathrooms", "Bathrooms", "number")}

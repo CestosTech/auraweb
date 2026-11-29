@@ -69,6 +69,7 @@ import { Check, Store, Bike } from 'lucide-react';
 
 export default function App() {
   const { user } = useAuth();
+  const [priorityApp, setPriorityApp] = useState('none');
   const [currentRoute, setCurrentRoute] = useState<AppRoute>(() => 
     parseRoute(window.location.pathname, window.location.hash)
   );
@@ -192,6 +193,33 @@ export default function App() {
       window.removeEventListener('hashchange', handleLocationChange);
     };
   }, []);
+
+  useEffect(() => {
+    if (!user) { setPriorityApp('none'); return; }
+    command<{ priorityApp?: string }>('/v1/me/preferences').then((value) => setPriorityApp(value.priorityApp || 'none')).catch(() => {});
+  }, [user?.uid]);
+
+  useEffect(() => {
+    const appKey: Record<string, string> = { home: 'food', 'real-estate': 'homes', lifestyle: 'shopping', motors: 'motors', rides: 'rides', services: 'services', supermarket: 'groceries' };
+    const app = appKey[currentRoute.name];
+    if (user && app) void command('/v1/analytics/usage', { app }).catch(() => {});
+  }, [currentRoute.name, user?.uid]);
+
+  useEffect(() => {
+    const appKey: Record<string, string> = { home: 'food', 'real-estate': 'homes', lifestyle: 'shopping', motors: 'motors', rides: 'rides', services: 'services', supermarket: 'groceries' };
+    const onSearch = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement)) return;
+      const input = event.target;
+      const hint = `${input.placeholder || ''} ${input.getAttribute('aria-label') || ''}`.toLowerCase();
+      if (!hint.includes('search') || ['password', 'email', 'number'].includes(input.type)) return;
+      const query = input.value.trim(), app = appKey[currentRoute.name];
+      if (query.length < 2 || !app) return;
+      const resultCount = input.dataset.resultCount;
+      void command('/v1/analytics/searches', { app, query, ...(resultCount === undefined ? {} : { resultCount: Number(resultCount) }) }, undefined, false).catch(() => {});
+    };
+    window.addEventListener('keydown', onSearch);
+    return () => window.removeEventListener('keydown', onSearch);
+  }, [currentRoute.name]);
 
   // Prompt browser notification permissions on app mount
   useEffect(() => {
@@ -1309,6 +1337,9 @@ export default function App() {
           selectedNeighborhood={selectedNeighborhood}
           onSelectNeighborhood={(nh) => setSelectedNeighborhood(nh)}
           currency={currency}
+          priorityApp={priorityApp}
+          onOpenPriority={() => setIsAppsHubOpen(true)}
+          searchResultCount={verifiedMenuItems.filter((item) => `${item.name} ${item.description || ''}`.toLowerCase().includes(searchQuery.trim().toLowerCase())).length}
           featuredDish={verifiedMenuItems.length > 0 ? (verifiedMenuItems.find((m) => m.isChefSpecial) || verifiedMenuItems[0]) : null}
           onQuickViewSpecial={() => {
             const special = verifiedMenuItems.find((m) => m.isChefSpecial) || verifiedMenuItems[0];

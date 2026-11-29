@@ -7,6 +7,11 @@ import {
   Search,
   SlidersHorizontal,
   Users,
+  MessageCircle,
+  ThumbsUp,
+  ThumbsDown,
+  Send,
+  X,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { command } from "../utils/commandApi";
@@ -27,7 +32,7 @@ import {
 } from "./ui";
 import { Gallery } from "./Gallery";
 import { MediaEditor, DateTimeField } from "./EditorFields";
-import { LocationDialog } from "./Location";
+import { LocationDialog, SmallMap } from "./Location";
 const contentAgreement = { accepted: true, version: "2026-11-24" };
 const publishingRules = "Share useful, accurate information. No offensive or hateful content, harassment, political content or campaigning, sexual content or nudity, alcohol-related content (including promotion or sales), illegal activity, scams or spam. This applies to text, images, videos, links and replies. Only upload material you have permission to share. Violations may be rejected or removed.";
 const date = (n: number) =>
@@ -35,6 +40,9 @@ const date = (n: number) =>
     dateStyle: "medium",
     timeStyle: "short",
   });
+const commentText = (value: string) => value.split(/(https?:\/\/[^\s]+)/g).map((part, index) => /^https?:\/\//i.test(part)
+  ? <a key={index} href={part.replace(/[),.!?]+$/, "")} target="_blank" rel="noopener noreferrer" onClick={(event) => event.stopPropagation()}>{part}</a>
+  : <React.Fragment key={index}>{part}</React.Fragment>);
 export function Social({
   events = true,
   id,
@@ -66,7 +74,9 @@ export function Social({
       30000,
       ["Mine", "Agenda"].includes(tab),
     ),
-    saved = useRemote(user ? "/v1/social/saved" : null);
+    saved = useRemote(user ? "/v1/social/saved" : null),
+    agendaSummary = useRemote(events && user ? "/v1/events/agenda" : null, undefined, 30000),
+    mineSummary = useRemote(user ? base + "/mine" : null, undefined, 30000);
   useEffect(() => {
     setExtra([]);
     setNext(feed.data?.nextCursor ?? null);
@@ -76,6 +86,15 @@ export function Social({
       window.scrollTo({ top: 0, left: 0, behavior: "auto" });
     } catch {}
   }, [tab]);
+  useEffect(() => {
+    const refreshCounts = () => {
+      saved.reload();
+      agendaSummary.reload();
+      mineSummary.reload();
+    };
+    window.addEventListener("aura-social-counts-changed", refreshCounts);
+    return () => window.removeEventListener("aura-social-counts-changed", refreshCounts);
+  }, [saved.reload, agendaSummary.reload, mineSummary.reload]);
   useEffect(() => {
     const target = loadMoreRef.current;
     if (!target || !next || paging || pageError || !["Explore", "Saved"].includes(tab)) return;
@@ -131,15 +150,25 @@ export function Social({
                 }}
               >
                 {t === "Mine" ? (events ? "My events" : "My posts") : t}
+                {(() => {
+                  const count = t === "Saved"
+                    ? (saved.data?.items || []).filter((item: Row) => item.kind === (events ? "event" : "community")).length
+                    : t === "Agenda"
+                      ? (agendaSummary.data?.items || []).length
+                      : t === "Mine"
+                        ? (mineSummary.data?.items || []).length
+                        : 0;
+                  return count > 0 ? <span className="a-badge" style={{ padding: "3px 7px", fontSize: 10 }}>{count}</span> : null;
+                })()}
               </button>
             ),
           )}
         </div>
         <button
-          className="a-icon"
+          className="a-create-plus"
           aria-label={events ? "Create event" : "Create post"}
           title={events ? "Create event" : "Create post"}
-          style={{ flexShrink: 0, background: "#17231c", color: "#fff" }}
+          style={{ flexShrink: 0 }}
           onClick={async () => {
             if (await requireLogin()) setEditing(true);
           }}
@@ -281,6 +310,7 @@ export function Social({
             setEditing(false);
             setTab("Mine");
             feed.reload();
+            mineSummary.reload();
           }}
         />
       )}
@@ -301,16 +331,24 @@ function SocialDetail({ events, id }: { events: boolean; id: string }) {
     ),
     [editing, setEditing] = useState(false),
     [register, setRegister] = useState(false),
+    [commentsOpen, setCommentsOpen] = useState(false),
+    [replyTo, setReplyTo] = useState<string | null>(null),
+    [commentReactions, setCommentReactions] = useState<Record<string, string>>({}),
+    [expandedReplies, setExpandedReplies] = useState<Record<string, boolean>>({}),
     [text, setText] = useState(""),
     [replyAgreement, setReplyAgreement] = useState(false),
     [error, setError] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [attendees, setAttendees] = useState<Row[] | null>(null),
     [discussion, setDiscussion] = useState(false),
+    [eventLocationOpen, setEventLocationOpen] = useState(false),
     [reportReason, setReportReason] = useState("");
   const op = useRef<{ key: string; text: string } | null>(null),
     r = detail.data?.item,
     own = !!user && r?.ownerUid === user.uid;
+  const eventCoords = r?.coords && Number.isFinite(Number(r.coords.lat)) && Number.isFinite(Number(r.coords.lng))
+    ? { lat: Number(r.coords.lat), lng: Number(r.coords.lng) }
+    : null;
   useSeo(
     r
       ? {
@@ -361,9 +399,13 @@ function SocialDetail({ events, id }: { events: boolean; id: string }) {
       detail.reload();
       state.reload();
       comments.reload();
+      if (action === "save" || action === "cancel-registration") {
+        window.dispatchEvent(new Event("aura-social-counts-changed"));
+      }
       if (action === "comments") {
         setText("");
         op.current = null;
+        setReplyTo(null);
       }
     } catch (e) {
       setError(friendly(e));
@@ -401,11 +443,18 @@ function SocialDetail({ events, id }: { events: boolean; id: string }) {
               </small>
             </div>
           </div>
-          {r.venue && (
-            <div className="a-meta-row">
+          {(r.venue || eventCoords) && (
+            <button
+              type="button"
+              className="a-meta-row"
+              style={{ width: "100%", border: 0, padding: 0, background: "transparent", color: "inherit", font: "inherit", textAlign: "left", cursor: "pointer" }}
+              onClick={() => setEventLocationOpen(true)}
+              aria-label={`View ${r.venue || "event location"} on a map`}
+            >
               <MapPin size={17} />
-              <span>{r.venue}</span>
-            </div>
+              <span style={{ flex: 1 }}>{r.venue || "View event location"}</span>
+              <small>View map</small>
+            </button>
           )}
           {r.capacity && (
             <div className="a-meta-row">
@@ -528,7 +577,7 @@ function SocialDetail({ events, id }: { events: boolean; id: string }) {
           {state.data?.registration?.status === "registered" ? (
             <>
               <h3>You are registered</h3>
-              <p>Reference: {state.data.registration.id}</p>
+              <p>Reference: {state.data.registration.reference || state.data.registration.id}</p>
               <Button
                 secondary
                 disabled={busy}
@@ -561,65 +610,18 @@ function SocialDetail({ events, id }: { events: boolean; id: string }) {
           <p>
             Registration does not verify a payment or guarantee paid admission.
           </p>
-          {r.coords && (
-            <div className="a-row" style={{ flexWrap: "wrap" }}>
-              <a
-                className="a-button secondary"
-                href={`https://www.google.com/maps/dir/?api=1&destination=${r.coords.lat},${r.coords.lng}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Directions
-              </a>
-            </div>
-          )}
         </div>
       )}
       {r.status === "approved" && (
         <section className="a-section">
-          <h2>{events ? "Questions & conversation" : "Replies"}</h2>
-          {(comments.data?.items || []).map((c: Row) => (
-            <article className="a-list-card" key={c.id}>
-              <strong>{c.name}</strong>
-              <p>{c.text}</p>
-              <small>{date(c.at)}</small>
-            </article>
-          ))}
-          <Field label="Add to the conversation">
-            <textarea
-              maxLength={1000}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-          </Field>
-          <details className="a-rules-toggle">
-            <summary>Community guidelines</summary>
-            <p>{publishingRules}</p>
-          </details>
-          <label className="a-check-row">
-            <input
-              type="checkbox"
-              checked={replyAgreement}
-              onChange={(e) => setReplyAgreement(e.target.checked)}
-            />
-            <span>
-              I accept the{" "}
-              <a href="/terms" target="_blank" rel="noreferrer">
-                Terms &amp; Guidelines
-              </a>
-              .
-            </span>
-          </label>
-          <Button
-            disabled={busy || !text.trim() || !replyAgreement}
-            onClick={() => {
-              if (op.current?.text !== text)
-                op.current = { key: crypto.randomUUID(), text };
-              void act("comments", { text, contentAgreement }, op.current.key);
-            }}
-          >
-            Post reply
-          </Button>
+          <h2>{events ? "Questions & conversation" : "Join the conversation"}</h2>
+          {events ? <>
+            {(comments.data?.items || []).map((c: Row) => <article className="a-list-card" key={c.id}><strong>{c.name}</strong><p>{commentText(String(c.text || ""))}</p><small>{date(c.at)}</small></article>)}
+            <Field label="Add to the conversation"><textarea maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} /></Field>
+            <details className="a-rules-toggle"><summary>Community guidelines</summary><p>{publishingRules}</p></details>
+            <label className="a-check-row"><input type="checkbox" checked={replyAgreement} onChange={(e) => setReplyAgreement(e.target.checked)} /><span>I accept the <a href="/terms" target="_blank" rel="noreferrer">Terms &amp; Guidelines</a>.</span></label>
+            <Button disabled={busy || !text.trim() || !replyAgreement} onClick={() => { if (op.current?.text !== text) op.current = { key: crypto.randomUUID(), text }; void act("comments", { text, contentAgreement }, op.current.key); }}>Post reply</Button>
+          </> : <button type="button" className="a-list-card" style={{ width: "100%", textAlign: "left", display: "flex", alignItems: "center", gap: 12 }} onClick={() => setCommentsOpen(true)}><MessageCircle size={20} /><span><strong>View {comments.data?.items?.filter((c: Row) => !c.parentCommentId).length || 0} comments</strong><small style={{ display: "block" }}>Read replies or add your comment</small></span></button>}
           <div className="a-report-box">
             <Field label="Report a concern">
               <textarea
@@ -638,6 +640,33 @@ function SocialDetail({ events, id }: { events: boolean; id: string }) {
             </Button>
           </div>
         </section>
+      )}
+      {commentsOpen && !events && (
+        <div className="a-comments-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCommentsOpen(false); }}>
+          <section className="a-comments-sheet" role="dialog" aria-modal="true" aria-label="Community comments">
+            <div className="a-comments-grab" />
+            <header className="a-comments-header"><div><h2>Comments</h2><small>{(comments.data?.items || []).filter((c: Row) => !c.parentCommentId).length} comments</small></div><button type="button" className="a-icon" aria-label="Close comments" onClick={() => setCommentsOpen(false)}><X size={20} /></button></header>
+            <div className="a-comments-list">
+              {(comments.data?.items || []).filter((c: Row) => !c.parentCommentId).length === 0 && <p className="a-comments-empty">Be the first to start the conversation.</p>}
+              {(comments.data?.items || []).filter((c: Row) => !c.parentCommentId).map((c: Row) => {
+                const childReplies = (comments.data?.items || []).filter((reply: Row) => reply.parentCommentId === c.id);
+                const reaction = commentReactions[c.id] || "none";
+                return <article className="a-comment-item" key={c.id}>
+                  <Photo src={c.photoUrl} style={{ width: 42, height: 42, borderRadius: "50%", flex: "0 0 42px" }} />
+                  <div className="a-comment-body"><div className="a-comment-meta"><strong>{c.name || "Aura member"}</strong><span>· {date(c.at)}</span></div><p>{commentText(String(c.text || ""))}</p>
+                    <div className="a-comment-actions"><button type="button" onClick={() => { setReplyTo(c.id); setText(`@${c.name || "member"} `); }}><MessageCircle size={15} /> Reply</button><button type="button" aria-label="Like comment" className={reaction === "like" ? "active" : ""} disabled={busy} onClick={() => { const nextReaction = reaction === "like" ? "none" : "like"; setCommentReactions((old) => ({ ...old, [c.id]: nextReaction })); void act("comment-reaction", { commentId: c.id, reaction: nextReaction }); }}><ThumbsUp size={16} /> {c.likes || 0}</button><button type="button" aria-label="Dislike comment" className={reaction === "dislike" ? "active" : ""} disabled={busy} onClick={() => { const nextReaction = reaction === "dislike" ? "none" : "dislike"; setCommentReactions((old) => ({ ...old, [c.id]: nextReaction })); void act("comment-reaction", { commentId: c.id, reaction: nextReaction }); }}><ThumbsDown size={16} /> {c.dislikes || 0}</button>{childReplies.length > 0 && <button type="button" onClick={() => setExpandedReplies((old) => ({ ...old, [c.id]: !old[c.id] }))}>{expandedReplies[c.id] ? "Hide replies" : `View ${childReplies.length} replies`}</button>}</div>
+                    {expandedReplies[c.id] && childReplies.map((child: Row) => <div className="a-comment-reply" key={child.id}><Photo src={child.photoUrl} style={{ width: 30, height: 30, borderRadius: "50%" }} /><div><strong>{child.name || "Aura member"}</strong><p>{commentText(String(child.text || ""))}</p><small>{date(child.at)}</small></div></div>)}
+                  </div>
+                </article>;
+              })}
+            </div>
+            <form className="a-comments-compose" onSubmit={(event) => { event.preventDefault(); if (!text.trim() || !replyAgreement) return; if (op.current?.text !== text) op.current = { key: crypto.randomUUID(), text }; void act("comments", { text, contentAgreement, ...(replyTo ? { parentCommentId: replyTo } : {}) }, op.current.key); }}>
+              <details className="a-rules-toggle"><summary>Community guidelines</summary><p>{publishingRules}</p></details>
+              <label className="a-check-row"><input type="checkbox" checked={replyAgreement} onChange={(event) => setReplyAgreement(event.target.checked)} /><span>I accept the <a href="/terms" target="_blank" rel="noreferrer">Terms &amp; Guidelines</a>.</span></label>
+              <div className="a-comments-input"><textarea aria-label="Write a comment" maxLength={1000} rows={1} placeholder={replyTo ? "Reply to this comment…" : `Comment as ${user?.name || "you"}`} value={text} onChange={(event) => setText(event.target.value)} /><button aria-label="Post comment" disabled={busy || !text.trim() || !replyAgreement}><Send size={19} /></button></div>
+            </form>
+          </section>
+        </div>
       )}
       {discussion && (
         <SocialEditor
@@ -669,6 +698,7 @@ function SocialDetail({ events, id }: { events: boolean; id: string }) {
             setRegister(false);
             state.reload();
             detail.reload();
+            window.dispatchEvent(new Event("aura-social-counts-changed"));
           }}
         />
       )}
@@ -684,6 +714,24 @@ function SocialDetail({ events, id }: { events: boolean; id: string }) {
           ))}
         </Dialog>
       )}
+      {eventLocationOpen && (eventCoords ? (
+        <Dialog title="Event location" onClose={() => setEventLocationOpen(false)}>
+          <SmallMap
+            markers={[{ id: "event-venue", name: r.venue || r.title, coords: eventCoords }]}
+            height={380}
+          />
+          <p>{r.venue}</p>
+        </Dialog>
+      ) : (
+        <LocationDialog
+          title="Find event location"
+          initial={{ address: r.venue, area: r.neighborhood, coords: null }}
+          initialSearch={String(r.venue || "")}
+          autoLocate={false}
+          onClose={() => setEventLocationOpen(false)}
+          onChoose={() => setEventLocationOpen(false)}
+        />
+      ))}
     </section>
   );
 }

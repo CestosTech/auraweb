@@ -23,7 +23,8 @@ import {
   Zap,
   Droplets,
   Layers,
-  Plus
+  Plus,
+  Users
 } from 'lucide-react';
 import { MediaGalleryViewer } from './MediaGalleryViewer';
 import { MediaUploadField } from './MediaUploadField';
@@ -98,6 +99,7 @@ export const RealEstateApp: React.FC<RealEstateAppProps> = ({
   const [newPropAgentName, setNewPropAgentName] = useState('Monrovia Premier Realty');
   const [newPropAgentPhone, setNewPropAgentPhone] = useState('0886 500 123');
   const [newPropAgentWhatsapp, setNewPropAgentWhatsapp] = useState('0886 500 123');
+  const [isAgent, setIsAgent] = useState(false);
   const [newPropDescription, setNewPropDescription] = useState('');
   const [newPropImages, setNewPropImages] = useState<string[]>([]);
   const [newPropVideoUrl, setNewPropVideoUrl] = useState('');
@@ -114,7 +116,7 @@ export const RealEstateApp: React.FC<RealEstateAppProps> = ({
   });
 
   // Mobile Bottom Navigation Tab
-  const [activeNavTab, setActiveNavTab] = useState<'all' | 'rent' | 'buy' | 'saved'>('all');
+  const [activeNavTab, setActiveNavTab] = useState<'all' | 'rent' | 'buy' | 'saved' | 'agents'>('all');
 
   const listingsRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -236,6 +238,7 @@ export const RealEstateApp: React.FC<RealEstateAppProps> = ({
       agentName: newPropAgentName.trim(),
       agentPhone: newPropAgentPhone.trim(),
       agentWhatsapp: newPropAgentWhatsapp.trim(),
+      isAgent,
       isVerified: true,
       featured: true,
       createdAt: new Date().toISOString()
@@ -272,6 +275,8 @@ export const RealEstateApp: React.FC<RealEstateAppProps> = ({
     return properties.filter((prop) => {
       if (activeNavTab === 'saved') {
         if (!savedPropertyIds.includes(prop.id)) return false;
+      } else if (activeNavTab === 'agents') {
+        if (!(prop.isAgent === true || prop.agentName)) return false;
       } else if (activeNavTab === 'rent') {
         if (prop.dealType !== 'rent' && prop.dealType !== 'short_stay') return false;
       } else if (activeNavTab === 'buy') {
@@ -299,6 +304,17 @@ export const RealEstateApp: React.FC<RealEstateAppProps> = ({
       return (b.featured ? 1 : 0) - (a.featured ? 1 : 0);
     });
   }, [properties, selectedDealType, selectedPropType, selectedNeighborhood, searchQuery, sortBy, activeNavTab, savedPropertyIds]);
+
+  const agentProfiles = useMemo(() => {
+    const groups = new Map<string, { name: string; phone: string; whatsapp: string; location: string; image: string; listings: RealEstateProperty[] }>();
+    for (const property of filteredProperties) {
+      const name = property.agentName || 'Property owner', phone = property.agentPhone || '', location = property.neighborhood || 'Liberia';
+      const id = `${phone || name}:${location}`;
+      const current = groups.get(id) || { name, phone, whatsapp: property.agentWhatsapp || phone, location, image: property.imageUrl || property.images?.[0] || '', listings: [] };
+      current.listings.push(property); groups.set(id, current);
+    }
+    return [...groups.values()].sort((a, b) => b.listings.length - a.listings.length);
+  }, [filteredProperties]);
 
   if (!isOpen && !isPageMode) return null;
 
@@ -496,7 +512,9 @@ export const RealEstateApp: React.FC<RealEstateAppProps> = ({
               { id: 'apartment', label: 'Apartments' },
               { id: 'house', label: 'Houses & Villas' },
               { id: 'land', label: 'Land & Plots' },
-              { id: 'commercial', label: 'Commercial & Storefronts' },
+              { id: 'commercial', label: 'Commercial' },
+              { id: 'shopping', label: 'Shops' },
+              { id: 'officeSpace', label: 'Office space' },
             ].map((p) => (
               <button
                 key={p.id}
@@ -518,12 +536,14 @@ export const RealEstateApp: React.FC<RealEstateAppProps> = ({
         <div ref={listingsRef} className="space-y-3">
           <div className="flex items-center justify-between px-1">
             <span className="text-xs font-black uppercase tracking-wider text-gray-900">
-              {filteredProperties.length} Properties Available
+              {activeNavTab === 'agents' ? `${agentProfiles.length} agents in ${selectedNeighborhood === 'All Monrovia' ? 'Liberia' : selectedNeighborhood}` : `${filteredProperties.length} Properties Available`}
             </span>
             <span className="text-xs text-gray-400 font-medium">Dual Currency USD &amp; LRD</span>
           </div>
 
-          {filteredProperties.length === 0 ? (
+          {activeNavTab === 'agents' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{agentProfiles.map((agent) => <article key={`${agent.phone}:${agent.location}`} className="rounded-2xl bg-white border border-gray-200 p-4 shadow-sm flex gap-3"><img src={agent.image || '/icon-192.png'} alt="" className="w-16 h-16 rounded-xl object-cover bg-gray-100" /><div className="min-w-0 flex-1"><h3 className="font-extrabold truncate">{agent.name}</h3><p className="text-xs text-gray-500">{agent.location} · {agent.listings.length} listings</p><p className="text-xs text-gray-600 truncate">{agent.listings.slice(0, 2).map((p) => p.title).join(' · ')}</p><div className="flex gap-2 mt-2">{agent.phone && <a className="text-sm font-bold text-[#c8342d]" href={`tel:${agent.phone}`}>Call</a>}{agent.whatsapp && <a className="text-sm font-bold text-[#c8342d]" target="_blank" rel="noreferrer" href={`https://wa.me/${agent.whatsapp.replace(/\D/g, '')}`}>WhatsApp</a>}</div></div></article>)}{agentProfiles.length === 0 && <p className="text-sm text-gray-500">No agent profiles are listed in this area yet.</p>}</div>
+          ) : filteredProperties.length === 0 ? (
             <div className="py-16 text-center space-y-3 bg-white rounded-3xl border border-gray-200 shadow-xs">
               <Building2 className="w-12 h-12 text-gray-300 mx-auto" />
               <div className="text-sm font-bold text-gray-800">No properties match your filter</div>
@@ -928,7 +948,7 @@ export const RealEstateApp: React.FC<RealEstateAppProps> = ({
 
       {/* Mobile Bottom Navigation Bar with Active Highlighting */}
       <div className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-gray-200/90 shadow-2xl safe-area-pb">
-        <div className="grid grid-cols-4 py-1.5 px-2 text-center">
+        <div className="grid grid-cols-5 py-1.5 px-2 text-center">
           <button
             type="button"
             onClick={() => {
@@ -945,6 +965,11 @@ export const RealEstateApp: React.FC<RealEstateAppProps> = ({
             )}
             <Building2 className={`w-4 h-4 ${activeNavTab === 'all' ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
             <span className="text-[10px]">All</span>
+          </button>
+
+          <button type="button" onClick={() => { setActiveNavTab('agents'); setSelectedDealType('all'); listingsRef.current?.scrollIntoView({ behavior: 'smooth' }); }} className={`py-1 flex flex-col items-center justify-center gap-0.5 active:scale-95 transition cursor-pointer relative ${activeNavTab === 'agents' ? 'text-sky-600 font-black' : 'text-gray-400 font-semibold'}`}>
+            {activeNavTab === 'agents' && <span className="absolute -top-1.5 w-8 h-1 bg-sky-600 rounded-full" />}
+            <Users className="w-4 h-4" /><span className="text-[10px]">Agents</span>
           </button>
 
           <button
@@ -1065,9 +1090,13 @@ export const RealEstateApp: React.FC<RealEstateAppProps> = ({
                     <option value="house">Detached House / Villa</option>
                     <option value="commercial">Commercial / Office</option>
                     <option value="land">Land / Acreage</option>
+                    <option value="shopping">Shopping / retail space</option>
+                    <option value="officeSpace">Office space</option>
                   </select>
                 </div>
               </div>
+
+              <label className="flex items-center gap-3 rounded-xl bg-gray-50 p-3 text-sm font-semibold"><input type="checkbox" checked={isAgent} onChange={(e) => setIsAgent(e.target.checked)} /> I am a property agent</label>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
@@ -1128,7 +1157,7 @@ export const RealEstateApp: React.FC<RealEstateAppProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              {!['land', 'shopping', 'officeSpace'].includes(newPropType) && <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label className="block font-bold text-gray-700 mb-1">Beds</label>
                   <input
@@ -1157,7 +1186,7 @@ export const RealEstateApp: React.FC<RealEstateAppProps> = ({
                     className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:bg-white font-mono"
                   />
                 </div>
-              </div>
+              </div>}
 
               {/* Multiple Images + 1 Video Upload Field */}
               <MediaUploadField

@@ -68,6 +68,7 @@ import { Restaurant, MenuItem, Order, Currency, USD_TO_LRD_RATE, DeliveryDriver,
 import { CustomDropdown } from './CustomDropdown';
 import { CustomSelect } from './common/CustomSelect';
 import { useAuth } from '../context/AuthContext';
+import { command } from '../utils/commandApi';
 import { db } from '../firebase/config';
 import { doc, updateDoc, deleteDoc, setDoc, collection, onSnapshot, getDocs, writeBatch } from 'firebase/firestore';
 import { 
@@ -100,6 +101,8 @@ import {
 import { calculateDynamicDeliveryFee, calculateDistanceKm, PRICING_CONFIG, DeliveryFeeBreakdown } from '../utils/pricingEngine';
 import { getUsdToLrdRate, setUsdToLrdRate, subscribeToUsdToLrdRate } from '../utils/currencyRate';
 import { navigateTo } from '../utils/navigation';
+import { SupportAdminInbox } from '../platform/Messages';
+import { AdminCommandCenter } from './AdminCommandCenter';
 
 interface AdminPortalProps {
   restaurants: Restaurant[];
@@ -155,13 +158,37 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   onToggleCurrency,
 }) => {
   const { user, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState<'analytics' | 'restaurants' | 'drivers' | 'orders' | 'users' | 'system' | 'settings'>('analytics');
+  const [activeTab, setActiveTab] = useState<'analytics' | 'restaurants' | 'drivers' | 'orders' | 'users' | 'support' | 'system' | 'settings'>('analytics');
   const [restaurantFilter, setRestaurantFilter] = useState<'all' | 'pending' | 'verified'>('all');
   const [driverFilter, setDriverFilter] = useState<'all' | 'pending' | 'verified'>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchRestaurant, setSearchRestaurant] = useState<string>('');
   const [searchDriver, setSearchDriver] = useState<string>('');
   const [searchUser, setSearchUser] = useState<string>('');
+  const [productInsights, setProductInsights] = useState<any>(null);
+  const [insightsError, setInsightsError] = useState('');
+  const [campaignTitle, setCampaignTitle] = useState('');
+  const [campaignMessage, setCampaignMessage] = useState('');
+  const [campaignBusy, setCampaignBusy] = useState(false);
+  const [campaignNotice, setCampaignNotice] = useState('');
+
+  useEffect(() => {
+    if (activeTab !== 'analytics') return;
+    let active = true;
+    command('/v1/admin/product-insights').then((data) => { if (active) { setProductInsights(data); setInsightsError(''); } })
+      .catch((error) => { if (active) setInsightsError(error?.message || 'Could not load product insights.'); });
+    return () => { active = false; };
+  }, [activeTab]);
+
+  const sendOfferCampaign = async (event: React.FormEvent) => {
+    event.preventDefault(); setCampaignBusy(true); setCampaignNotice('');
+    try {
+      const result = await command<{ campaign: { recipientCount: number } }>('/v1/admin/campaigns', { title: campaignTitle, message: campaignMessage });
+      setCampaignNotice(`Offer queued for ${result.campaign.recipientCount} opted-in users with active devices.`);
+      setCampaignTitle(''); setCampaignMessage('');
+    } catch (error: any) { setCampaignNotice(error?.message || 'Could not send the offer.'); }
+    finally { setCampaignBusy(false); }
+  };
 
   // Settings & Testing Ground State
   const [testSmsPhone, setTestSmsPhone] = useState('0886 554 321');
@@ -1198,6 +1225,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }
   };
 
+  if (window.location.pathname.startsWith('/admin/command-center')) {
+    return <AdminCommandCenter onClose={() => {
+      if (window.opener) window.close();
+      else window.location.assign('/admin');
+    }} />;
+  }
+
   return (
     <div className="min-h-screen bg-[#F8F9FA] text-[#111827] flex flex-col font-sans">
       
@@ -1224,6 +1258,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           </div>
 
           <div className="flex items-center gap-2.5">
+            <button
+              onClick={() => window.open('/admin/command-center', '_blank', 'noopener,noreferrer')}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-slate-700"
+              title="Open manual operations in a new tab"
+            >
+              <Activity className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Command Center</span>
+            </button>
             <button
               onClick={() => setSoundEnabled((prev) => !prev)}
               className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
@@ -1403,6 +1445,18 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           </button>
 
           <button
+            onClick={() => setActiveTab('support')}
+            className={`px-4 py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
+              activeTab === 'support'
+                ? 'bg-gradient-to-r from-[#06C167] to-[#048747] text-white shadow-md shadow-[#06C167]/20'
+                : 'text-gray-600 hover:text-black hover:bg-gray-100'
+            }`}
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+            <span>Customer support</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('system')}
             className={`px-4 py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
               activeTab === 'system'
@@ -1430,8 +1484,32 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         {/* ============================================================ */}
         {/* TAB 0: ADVANCED ANALYTICS & INSIGHTS DASHBOARD               */}
         {/* ============================================================ */}
+        {activeTab === 'support' && <SupportAdminInbox />}
         {activeTab === 'analytics' && (
           <div className="space-y-6">
+            <section className="p-5 sm:p-6 bg-white rounded-3xl border border-gray-100 shadow-xs space-y-5">
+              <div>
+                <h3 className="font-extrabold text-lg text-gray-900">Product insights</h3>
+                <p className="text-sm text-gray-500">App visits and searches are aggregated for planning. Search phrases are not tied to account IDs.</p>
+              </div>
+              {insightsError && <p className="text-sm text-red-700">{insightsError}</p>}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="rounded-2xl bg-gray-50 p-4"><small className="text-gray-500">Active users</small><strong className="block text-2xl">{productInsights?.activeUsers ?? '—'}</strong></div>
+                {(productInsights?.appUsage || []).slice(0, 3).map((row: any) => <div key={row.app} className="rounded-2xl bg-gray-50 p-4"><small className="text-gray-500 capitalize">{String(row.app).replace('_', ' ')}</small><strong className="block text-2xl">{row.visits}</strong></div>)}
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <div><h4 className="font-bold mb-2">Top searches · 31 days</h4><div className="max-h-64 overflow-auto divide-y divide-gray-100">{(productInsights?.searches || []).slice(0, 15).map((row: any) => <div className="py-2 flex justify-between gap-3 text-sm" key={`${row.app}:${row.query}`}><span><b className="capitalize">{row.app}</b> · {row.query}<small className="block text-gray-500">{row.noResultCount} searches had no results</small></span><strong>{row.count}</strong></div>)}{productInsights && !productInsights.searches?.length && <p className="text-sm text-gray-500">No searches captured yet.</p>}</div></div>
+                <div><h4 className="font-bold mb-2">Most-used apps by user</h4><div className="max-h-64 overflow-auto divide-y divide-gray-100">{(productInsights?.users || []).slice(0, 15).map((row: any) => <div className="py-2 flex justify-between gap-3 text-sm" key={row.uid}><span className="truncate">{row.uid}<small className="block text-gray-500">{row.apps.map((app: any) => `${app.app} (${app.visits})`).join(' · ')}</small></span></div>)}</div></div>
+              </div>
+            </section>
+
+            <form onSubmit={(event) => void sendOfferCampaign(event)} className="p-5 sm:p-6 bg-white rounded-3xl border border-gray-100 shadow-xs space-y-3">
+              <div><h3 className="font-extrabold text-lg">Send an offer notification</h3><p className="text-sm text-gray-500">Only users who opted in and have an active device receive this message.</p></div>
+              <input required minLength={3} maxLength={80} value={campaignTitle} onChange={(event) => setCampaignTitle(event.target.value)} placeholder="Offer title" className="w-full rounded-xl border border-gray-200 px-4 py-3" />
+              <textarea required minLength={5} maxLength={240} value={campaignMessage} onChange={(event) => setCampaignMessage(event.target.value)} placeholder="Short offer details" className="w-full rounded-xl border border-gray-200 px-4 py-3 min-h-24" />
+              <button disabled={campaignBusy} className="rounded-xl bg-[#c8342d] px-5 py-3 font-bold text-white disabled:opacity-50">{campaignBusy ? 'Sending…' : 'Send offer'}</button>
+              {campaignNotice && <p role="status" className="text-sm text-gray-700">{campaignNotice}</p>}
+            </form>
             
             {/* Speed & Fulfillment Efficiency KPI Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

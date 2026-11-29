@@ -12,6 +12,9 @@ export function Rides() {
     [destination, setDestination] = useState<Row | null>(null),
     [choosing, setChoosing] = useState(""),
     [vehicle, setVehicle] = useState("taxi"),
+    [requestType, setRequestType] = useState("passenger"),
+    [parcelType, setParcelType] = useState("document"),
+    [parcelSize, setParcelSize] = useState("small"),
     [preview, setPreview] = useState<Row | null>(null),
     [error, setError] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
@@ -190,6 +193,16 @@ export function Rides() {
             </Button>
           </div>
           <Select
+            label="Request"
+            value={requestType}
+            onChange={(value) => { setRequestType(value); }}
+            options={["passenger", "delivery"]}
+          />
+          {requestType === "delivery" && <div className="a-two">
+            <Select label="Parcel type" value={parcelType} onChange={setParcelType} options={["document", "food", "clothing", "electronics", "other"]} />
+            <Select label="Parcel size" value={parcelSize} onChange={setParcelSize} options={["small", "medium", "large"]} />
+          </div>}
+          <Select
             label="Vehicle"
             value={vehicle}
             onChange={setVehicle}
@@ -222,6 +235,8 @@ export function Rides() {
                       pickupCoords: pickup!.coords,
                       destinationCoords: destination!.coords,
                       vehicleType: vehicle,
+                      requestType,
+                      ...(requestType === "delivery" ? { parcelType, parcelSize } : {}),
                     },
                     key.current,
                   );
@@ -238,7 +253,7 @@ export function Rides() {
             {busy
               ? "Please wait..."
               : preview
-                ? "Find a driver"
+                ? requestType === "delivery" ? "Find a delivery rider" : "Find a driver"
                 : "Review route"}
           </Button>
         </div>
