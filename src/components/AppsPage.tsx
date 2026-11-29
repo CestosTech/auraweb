@@ -285,7 +285,7 @@ export const AppsPage: React.FC<AppsPageProps> = ({
               </div>
             </div>
 
-            {/* APP 4: AURA LIFESTYLE & TECH */}
+            {/* APP 4: AURA SHOPPING */}
             <div 
               onClick={onOpenLifestyle}
               className="group relative overflow-hidden rounded-3xl border-2 border-purple-500/30 bg-gradient-to-br from-purple-50/70 via-white to-purple-50/30 p-6 hover:border-purple-500 hover:shadow-xl transition-all cursor-pointer active:scale-[0.99] flex flex-col justify-between"
@@ -306,7 +306,7 @@ export const AppsPage: React.FC<AppsPageProps> = ({
                 </div>
 
                 <h4 className="text-xl font-black text-gray-900 group-hover:text-purple-600 transition-colors">
-                  Aura Lifestyle & Tech
+                  Aura Shopping
                 </h4>
                 <p className="text-xs text-gray-600 mt-1.5 leading-relaxed">
                   Smartphones, laptops, solar power backup units, authentic handwoven Liberian country cloth gowns, and sneakers delivered to your gate.
@@ -325,7 +325,7 @@ export const AppsPage: React.FC<AppsPageProps> = ({
               </div>
 
               <div className="mt-5 pt-3 flex items-center justify-between text-xs font-bold text-purple-700">
-                <span>Launch Lifestyle</span>
+                <span>Launch Shopping</span>
                 <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </div>
             </div>

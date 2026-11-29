@@ -152,6 +152,7 @@ export function Inbox({ initialId }: { initialId?: string }) {
               (inbox.data?.conversations || []).find((c: Row) => c.id === id)
                 ?.title || "Conversation"
             }
+            support={(inbox.data?.conversations || []).find((c: Row) => c.id === id)?.kind === 'support'}
             onBack={() => {
               setId("");
               go("/messages");
@@ -173,14 +174,46 @@ export function Inbox({ initialId }: { initialId?: string }) {
     </section>
   );
 }
+export function SupportAdminInbox() {
+  const { user } = useAuth(),
+    support = useRemote('/v1/admin/support/conversations', undefined, 5000),
+    [id, setId] = useState('');
+  const rows = (support.data?.conversations || []) as Row[];
+  return (
+    <section className="a-page">
+      <Notice error={support.error} retry={support.reload} />
+      <div className={id ? 'a-message-layout has-chat' : 'a-message-layout'}>
+        <aside className="a-conversations">
+          <div className="a-row between" style={{ marginBottom: 12 }}>
+            <h2 style={{ margin: 0 }}>Customer support</h2>
+            <Button secondary onClick={support.reload} disabled={support.loading}>Refresh</Button>
+          </div>
+          {support.loading ? <Busy /> : rows.map((c) => (
+            <button key={c.id} className={id === c.id ? 'active' : ''} onClick={() => setId(String(c.id))}>
+              <div className="a-row between"><strong>{c.customerName || 'Aura customer'}</strong>{c.lastSenderId !== user?.uid && c.sequence > 0 && <span className="a-badge">New</span>}</div>
+              <small>{c.customerEmail || c.customerPhone || 'Customer contact unavailable'}</small>
+              <small>{c.lastMessage || 'New support conversation'}</small>
+            </button>
+          ))}
+          {!support.loading && !rows.length && <Empty title="No support conversations yet"><p>New customer chats will appear here.</p></Empty>}
+        </aside>
+        {id ? <Conversation key={id} id={id} title="Aura Customer Support" support onBack={() => setId('')} onRead={support.reload} /> : (
+          <div className="a-chat-placeholder"><Empty title="Choose a customer conversation"><MessageCircle size={36} /><p>Customer messages, images and voice notes appear here. Reply directly to the customer.</p></Empty></div>
+        )}
+      </div>
+    </section>
+  );
+}
 function Conversation({
   id,
   title,
+  support = false,
   onBack,
   onRead,
 }: {
   id: string;
   title: string;
+  support?: boolean;
   onBack: () => void;
   onRead: () => void;
 }) {
@@ -527,13 +560,13 @@ function Conversation({
           {recording ? <Square size={20} color="#bd3247" /> : <Mic size={21} />}
         </button>
         {recording && <span>{seconds}s / 120s</span>}
-        <button
+        {!support && <button
           disabled={busy || recording}
           aria-label="Vendor catalogue"
           onClick={loadCatalog}
         >
           <Store size={21} />
-        </button>
+        </button>}
         <input
           hidden
           ref={imageInput}

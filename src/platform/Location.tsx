@@ -148,17 +148,21 @@ function MapContent({ markers, route }: { markers: Row[]; route?: string }) {
 }
 export function LocationDialog({
   initial,
+  initialSearch = "",
+  autoLocate = true,
   title = "Choose your location",
   onClose,
   onChoose,
 }: {
   initial?: Row;
+  initialSearch?: string;
+  autoLocate?: boolean;
   title?: string;
   onClose: () => void;
   onChoose: (value: Row) => void;
 }) {
   const places = useMapsLibrary("places"),
-    [query, setQuery] = useState(""),
+    [query, setQuery] = useState(initialSearch),
     [address, setAddress] = useState(initial?.address || ""),
     [area, setArea] = useState(initial?.area || ""),
     [pin, setPin] = useState(initial?.coords || null),
@@ -237,7 +241,7 @@ export function LocationDialog({
     );
   };
   useEffect(() => {
-    if (navigator.geolocation) locate();
+    if (autoLocate && navigator.geolocation) locate();
   }, []);
   useEffect(() => {
     if (query.trim().length < 2) {

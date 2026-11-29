@@ -96,6 +96,6 @@ export const titles = {
   grocery: "Groceries",
   property: "Homes",
   motor: "Motors",
-  lifestyle: "Lifestyle",
+  lifestyle: "Shopping",
 };
 export type Kind = keyof typeof catalogs;

@@ -104,7 +104,7 @@ export function CartSheet({
     <>
       {!checkout && (
         <Dialog
-          title={kind === "lifestyle" ? "Your Lifestyle cart" : "Your basket"}
+          title={kind === "lifestyle" ? "Your Shopping cart" : "Your basket"}
           onClose={onClose}
         >
           {!selected.length ? (
@@ -646,12 +646,16 @@ function GuestTables({
   );
 }
 export function OrdersPage() {
-  const { requireLogin } = usePlatform(),
+  const { requireLogin, toast } = usePlatform(),
+    { user } = useAuth(),
     orders = useRemote("/v1/orders", undefined, 5000),
     [filter, setFilter] = useState<"active" | "delivered" | "cancelled">("active"),
     [selected, setSelected] = useState<string | null>(
       new URLSearchParams(location.search).get("order"),
-    );
+    ),
+    [stalePrompt, setStalePrompt] = useState<Row | null>(null),
+    [staleBusy, setStaleBusy] = useState(false),
+    [staleError, setStaleError] = useState<string | null>(null);
   useEffect(() => {
     void requireLogin();
   }, []);
@@ -669,6 +673,58 @@ export function OrdersPage() {
     cancelled: allOrders.filter((order) => bucket(order) === "cancelled").length,
   };
   const visibleOrders = allOrders.filter((order) => bucket(order) === filter);
+  useEffect(() => {
+    if (!user?.uid || !allOrders.length || stalePrompt || typeof window === "undefined") return;
+    const key = `aura-stale-order-ack-${user.uid}`;
+    let acknowledged: string[] = [];
+    try { acknowledged = JSON.parse(localStorage.getItem(key) || "[]"); } catch { acknowledged = []; }
+    const now = Date.now();
+    const candidate = allOrders
+      .filter((order) => {
+        const created = typeof order.createdAt === "number"
+          ? order.createdAt
+          : Date.parse(String(order.createdAt || ""));
+        return String(order.status || "").toLowerCase() === "received" && Number.isFinite(created) &&
+          now - created >= 60 * 60 * 1000 && !acknowledged.includes(String(order.id));
+      })
+      .sort((a, b) => Date.parse(String(a.createdAt || "")) - Date.parse(String(b.createdAt || "")))[0];
+    if (candidate) setStalePrompt(candidate);
+  }, [allOrders, stalePrompt, user?.uid]);
+  const acknowledgeStaleOrder = (id: string) => {
+    if (!user?.uid) return;
+    const key = `aura-stale-order-ack-${user.uid}`;
+    let acknowledged: string[] = [];
+    try { acknowledged = JSON.parse(localStorage.getItem(key) || "[]"); } catch { acknowledged = []; }
+    if (!acknowledged.includes(id)) localStorage.setItem(key, JSON.stringify([...acknowledged, id]));
+  };
+  const cancelStaleOrder = async () => {
+    if (!stalePrompt || staleBusy) return;
+    setStaleBusy(true);
+    setStaleError(null);
+    try {
+      await command(`/v1/orders/${stalePrompt.id}/transition`, {
+        status: "cancelled",
+        expectedVersion: stalePrompt.version,
+        reason: "Customer cancelled after stale order reminder",
+      });
+      acknowledgeStaleOrder(String(stalePrompt.id));
+      setStalePrompt(null);
+      await orders.reload();
+      toast("Order cancelled. The seller has been notified.");
+    } catch (error) {
+      setStaleError(friendly(error));
+    } finally {
+      setStaleBusy(false);
+    }
+  };
+  const keepWaiting = () => {
+    if (stalePrompt) acknowledgeStaleOrder(String(stalePrompt.id));
+    setStalePrompt(null);
+  };
+  const staleAge = stalePrompt ? Date.now() - Date.parse(String(stalePrompt.createdAt || "")) : 0;
+  const staleAgeLabel = staleAge >= 86400000
+    ? `${Math.floor(staleAge / 86400000)} ${Math.floor(staleAge / 86400000) === 1 ? "day" : "days"}`
+    : `${Math.floor(staleAge / 3600000)} ${Math.floor(staleAge / 3600000) === 1 ? "hour" : "hours"}`;
   return (
     <section className="a-page narrow">
       <span className="a-eyebrow">AT EVERY STEP</span>
@@ -716,6 +772,20 @@ export function OrdersPage() {
       )}
       {selected && (
         <OrderDetail id={selected} onClose={() => setSelected(null)} />
+      )}
+      {stalePrompt && !selected && (
+        <Dialog title="Still waiting for this order?" onClose={keepWaiting}>
+          <p>
+            Your order from <strong>{stalePrompt.restaurantName || "this seller"}</strong> has been active for {staleAgeLabel}. Would you like to cancel it or keep waiting?
+          </p>
+          {staleError && <Notice error={staleError} />}
+          <div className="a-actions" style={{ marginTop: 20 }}>
+            <Button secondary disabled={staleBusy} onClick={keepWaiting}>Keep waiting</Button>
+            <Button danger disabled={staleBusy} onClick={() => void cancelStaleOrder()}>
+              {staleBusy ? "Cancelling…" : "Cancel order"}
+            </Button>
+          </div>
+        </Dialog>
       )}
     </section>
   );

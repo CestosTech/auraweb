@@ -237,7 +237,7 @@ export const AppsHubModal: React.FC<AppsHubModalProps> = ({
             </div>
           )}
 
-          {/* App 5: Lifestyle & Tech */}
+          {/* App 5: Shopping */}
           {onOpenLifestyle && (
             <div 
               onClick={() => {
@@ -254,7 +254,7 @@ export const AppsHubModal: React.FC<AppsHubModalProps> = ({
                   <div>
                     <div className="flex items-center gap-2">
                       <h3 className="text-base font-bold text-gray-900 group-hover:text-purple-600 transition-colors">
-                        Lifestyle & Tech
+                        Shopping
                       </h3>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200">
                         Electronics & Fashion

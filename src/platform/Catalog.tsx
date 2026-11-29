@@ -221,14 +221,34 @@ export function Catalog({ kind }: { kind: Kind }) {
   useEffect(() => {
     const target = paginationSentinel.current;
     if (!target || !cursor || busy) return;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) void loadMore();
-    }, { rootMargin: "700px 0px" });
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) void loadMore();
+      },
+      { rootMargin: "700px 0px" },
+    );
     observer.observe(target);
     return () => observer.disconnect();
   }, [cursor, busy]);
   const dept = (r: Row) =>
-    String(r.department || r.categoryLabel || r.category || "").toLowerCase();
+    [r.department, r.categoryLabel, r.category, r.subcategory]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+  const matchesDepartment = (r: Row, value: string) => {
+    const text = dept(r);
+    const patterns: Record<string, RegExp> = {
+      electronics:
+        /phone|computer|tablet|solar|audio|electronic|gadget|camera/i,
+      fashion: /cloth|fashion|dress|shirt|trouser|apparel/i,
+      shoes: /shoe|footwear|sneaker|sandals/i,
+      beauty: /beauty|cosmetic|skincare|haircare|makeup|fragrance/i,
+      appliances: /appliance|refrigerator|fridge|washing machine|microwave/i,
+      accessories: /accessor|jewelry|jewellery|handbag|watch|bag/i,
+      furniture: /furniture|sofa|chair|table|bedroom|living room/i,
+    };
+    return text.includes(value) || !!patterns[value]?.test(text);
+  };
   const filtered = items
     .filter((r) => {
       if (
@@ -238,18 +258,7 @@ export function Catalog({ kind }: { kind: Kind }) {
       )
         return false;
       if (merchant && merchantOf(r, kind) !== merchant) return false;
-      if (
-        department &&
-        !(
-          dept(r).includes(department) ||
-          (department === "electronics" &&
-            /phone|computer|tablet|accessor/i.test(dept(r))) ||
-          (department === "fashion" &&
-            /cloth|fashion|dress|shirt/i.test(dept(r))) ||
-          (department === "shoes" && /shoe|footwear|sneaker/i.test(dept(r)))
-        )
-      )
-        return false;
+      if (department && !matchesDepartment(r, department)) return false;
       if (
         category &&
         String(r.categoryLabel || r.category || "").toLowerCase() !==
@@ -307,18 +316,19 @@ export function Catalog({ kind }: { kind: Kind }) {
     );
   const shopRows = shops.data?.items || [];
   const selectedMerchant = shopRows.find((s: Row) => s.id === merchant),
-    categoryOrder: string[] = Array.isArray(selectedMerchant?.categoryOrder) ? selectedMerchant.categoryOrder : [],
-    featuredItemIds: string[] = Array.isArray(selectedMerchant?.featuredItemIds) ? selectedMerchant.featuredItemIds : [];
+    categoryOrder: string[] = Array.isArray(selectedMerchant?.categoryOrder)
+      ? selectedMerchant.categoryOrder
+      : [],
+    featuredItemIds: string[] = Array.isArray(selectedMerchant?.featuredItemIds)
+      ? selectedMerchant.featuredItemIds
+      : [];
   const categories = [
     ...new Set(
       items
         .filter(
           (r) =>
             (!merchant || merchantOf(r, kind) === merchant) &&
-            (!department ||
-              dept(r).includes(department) ||
-              (department === "electronics" &&
-                /phone|computer|tablet/i.test(dept(r)))),
+            (!department || matchesDepartment(r, department)),
         )
         .map((r) => String(r.categoryLabel || r.category || "General").trim()),
     ),
@@ -328,9 +338,17 @@ export function Catalog({ kind }: { kind: Kind }) {
         a.findIndex((v) => v.toLowerCase() === c.toLowerCase()) === i,
     )
     .sort((a, b) => {
-      const ai = categoryOrder.findIndex((v) => v.toLowerCase() === a.toLowerCase()),
-        bi = categoryOrder.findIndex((v) => v.toLowerCase() === b.toLowerCase());
-      if (ai >= 0 || bi >= 0) return (ai < 0 ? Number.MAX_SAFE_INTEGER : ai) - (bi < 0 ? Number.MAX_SAFE_INTEGER : bi);
+      const ai = categoryOrder.findIndex(
+          (v) => v.toLowerCase() === a.toLowerCase(),
+        ),
+        bi = categoryOrder.findIndex(
+          (v) => v.toLowerCase() === b.toLowerCase(),
+        );
+      if (ai >= 0 || bi >= 0)
+        return (
+          (ai < 0 ? Number.MAX_SAFE_INTEGER : ai) -
+          (bi < 0 ? Number.MAX_SAFE_INTEGER : bi)
+        );
       return a.localeCompare(b);
     });
   const bf = filtered.filter((i) => deal(i).blackFriday),
@@ -339,8 +357,17 @@ export function Catalog({ kind }: { kind: Kind }) {
     .sort((a, b) => {
       const af = featuredItemIds.indexOf(a.id),
         bf = featuredItemIds.indexOf(b.id);
-      if (af >= 0 || bf >= 0) return (af < 0 ? Number.MAX_SAFE_INTEGER : af) - (bf < 0 ? Number.MAX_SAFE_INTEGER : bf);
-      return Number(b.isPopular || b.isChefSpecial || 0) * 3 + Number(b.rating || 0) - Number(a.isPopular || a.isChefSpecial || 0) * 3 - Number(a.rating || 0);
+      if (af >= 0 || bf >= 0)
+        return (
+          (af < 0 ? Number.MAX_SAFE_INTEGER : af) -
+          (bf < 0 ? Number.MAX_SAFE_INTEGER : bf)
+        );
+      return (
+        Number(b.isPopular || b.isChefSpecial || 0) * 3 +
+        Number(b.rating || 0) -
+        Number(a.isPopular || a.isChefSpecial || 0) * 3 -
+        Number(a.rating || 0)
+      );
     })
     .slice(0, 10);
   const count = cart
@@ -409,8 +436,18 @@ export function Catalog({ kind }: { kind: Kind }) {
           spotlight.length > 0 &&
           row(
             bf.length ? bf : spotlight,
-            bf.length ? "Black Friday finds" : kind === "food" ? (featuredItemIds.length ? `Featured at ${selectedMerchant?.name || "this kitchen"}` : "Popular dishes") : "In the spotlight",
-            bf.length ? "LIMITED-TIME PRICES" : kind === "food" ? "FROM LOCAL KITCHENS" : "SOMETHING WORTH A LOOK",
+            bf.length
+              ? "Black Friday finds"
+              : kind === "food"
+                ? featuredItemIds.length
+                  ? `Featured at ${selectedMerchant?.name || "this kitchen"}`
+                  : "Popular dishes"
+                : "In the spotlight",
+            bf.length
+              ? "LIMITED-TIME PRICES"
+              : kind === "food"
+                ? "FROM LOCAL KITCHENS"
+                : "SOMETHING WORTH A LOOK",
           )}
         {tab === "shopping" &&
           bf.length > 0 &&
@@ -433,6 +470,24 @@ export function Catalog({ kind }: { kind: Kind }) {
                 />
               </div>
               <button
+                className="a-create-plus"
+                aria-label={`Create in ${titles[kind]}`}
+                title={`Create in ${titles[kind]}`}
+                onClick={async () => {
+                  if (!(await requireLogin())) return;
+                  const portalKind = {
+                    food: "restaurant",
+                    grocery: "supermarket",
+                    property: "property",
+                    motor: "motors",
+                    lifestyle: "lifestyle",
+                  }[kind];
+                  go(`/portal?kind=${portalKind}&create=1`);
+                }}
+              >
+                <Plus size={21} strokeWidth={2.7} />
+              </button>
+              <button
                 className="a-icon"
                 aria-label="Advanced filters"
                 onClick={() => setFilterOpen(true)}
@@ -443,6 +498,31 @@ export function Catalog({ kind }: { kind: Kind }) {
                 )}
               </button>
             </div>
+            {kind === "lifestyle" && (
+              <div className="a-chips" aria-label="Shopping departments">
+                {[
+                  ["", "All"],
+                  ["electronics", "Electronics"],
+                  ["fashion", "Fashion"],
+                  ["shoes", "Shoes"],
+                  ["beauty", "Beauty"],
+                  ["appliances", "Appliances"],
+                  ["accessories", "Accessories"],
+                  ["furniture", "Furniture"],
+                ].map(([value, title]) => (
+                  <button
+                    key={value}
+                    className={department === value ? "active" : ""}
+                    onClick={() => {
+                      setDepartment(value);
+                      setCategory("");
+                    }}
+                  >
+                    {title}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="a-chips">
               <button
                 className={!category ? "active" : ""}
@@ -498,7 +578,15 @@ export function Catalog({ kind }: { kind: Kind }) {
         ) : tab === "shops" ? (
           <div className="a-grid">
             {shopRows.map((s: Row) => (
-              <MerchantCard key={s.id} merchant={s} type={kind === "food" ? "kitchen" : "shop"} onOpen={() => { setMerchant(s.id); setTab("shopping"); }} />
+              <MerchantCard
+                key={s.id}
+                merchant={s}
+                type={kind === "food" ? "kitchen" : "shop"}
+                onOpen={() => {
+                  setMerchant(s.id);
+                  setTab("shopping");
+                }}
+              />
             ))}
           </div>
         ) : (
@@ -513,7 +601,9 @@ export function Catalog({ kind }: { kind: Kind }) {
             </div>
             {!filtered.length && (
               <Empty
-                title={tab === "saved" ? "No saved items yet" : "No items match"}
+                title={
+                  tab === "saved" ? "No saved items yet" : "No items match"
+                }
               >
                 <p>
                   {tab === "saved"
@@ -552,25 +642,34 @@ export function Catalog({ kind }: { kind: Kind }) {
               kind === "food" &&
               !merchant &&
               shopRows.length > 0 && (
-              <section className="a-section">
-                <div className="a-section-heading">
-                  <h2>Meet the kitchens</h2>
-                  <Button
-                    secondary
-                    onClick={() =>
-                      setTab(tab === "shops" ? "shopping" : "shops")
-                    }
-                  >
-                    Explore kitchens
-                  </Button>
-                </div>
-                <div className="a-feature-row">
-                  {shopRows.slice(0, 6).map((s: Row) => (
-                    <MerchantCard key={s.id} merchant={s} compact type="kitchen" onOpen={() => { setMerchant(s.id); setCategory(""); }} />
-                  ))}
-                </div>
-              </section>
-            )}
+                <section className="a-section">
+                  <div className="a-section-heading">
+                    <h2>Meet the kitchens</h2>
+                    <Button
+                      secondary
+                      onClick={() =>
+                        setTab(tab === "shops" ? "shopping" : "shops")
+                      }
+                    >
+                      Explore kitchens
+                    </Button>
+                  </div>
+                  <div className="a-feature-row">
+                    {shopRows.slice(0, 6).map((s: Row) => (
+                      <MerchantCard
+                        key={s.id}
+                        merchant={s}
+                        compact
+                        type="kitchen"
+                        onOpen={() => {
+                          setMerchant(s.id);
+                          setCategory("");
+                        }}
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
             {tab !== "saved" && filtered.length > 12 && (
               <section className="a-section">
                 <h2>More to explore</h2>
@@ -713,15 +812,36 @@ export function period(item: Row) {
       : `/${p}`
     : "";
 }
-function MerchantCard({ merchant, onOpen, compact = false, type }: { merchant: Row; onOpen: () => void; compact?: boolean; type: "kitchen" | "shop" }) {
+function MerchantCard({
+  merchant,
+  onOpen,
+  compact = false,
+  type,
+}: {
+  merchant: Row;
+  onOpen: () => void;
+  compact?: boolean;
+  type: "kitchen" | "shop";
+}) {
   return (
-    <button className={`a-merchant-card${compact ? " compact" : ""}`} onClick={onOpen}>
+    <button
+      className={`a-merchant-card${compact ? " compact" : ""}`}
+      onClick={onOpen}
+    >
       <Photo src={imageOf(merchant)} alt={nameOf(merchant)} />
       <div className="a-merchant-copy">
         <span>{merchant.neighborhood || "Local business"}</span>
         <strong>{nameOf(merchant)}</strong>
-        {!compact && <small>{merchant.tagline || merchant.cuisine || "Discover the menu and latest picks"}</small>}
-        <em>Explore {type} <ArrowRight size={14} /></em>
+        {!compact && (
+          <small>
+            {merchant.tagline ||
+              merchant.cuisine ||
+              "Discover the menu and latest picks"}
+          </small>
+        )}
+        <em>
+          Explore {type} <ArrowRight size={14} />
+        </em>
       </div>
     </button>
   );
@@ -750,17 +870,19 @@ export function ProductCard({
         >
           <Photo src={imageOf(item)} alt={nameOf(item)} />
         </button>
-        {!hideFavorite && <button
-          className="a-icon"
-          aria-label={saved.has(key) ? "Remove saved item" : "Save item"}
-          onClick={() => toggleSaved(catalogs[kind], item.id)}
-        >
-          <Heart
-            size={19}
-            fill={saved.has(key) ? "#d64467" : "none"}
-            color={saved.has(key) ? "#d64467" : "#405648"}
-          />
-        </button>}
+        {!hideFavorite && (
+          <button
+            className="a-icon"
+            aria-label={saved.has(key) ? "Remove saved item" : "Save item"}
+            onClick={() => toggleSaved(catalogs[kind], item.id)}
+          >
+            <Heart
+              size={19}
+              fill={saved.has(key) ? "#d64467" : "none"}
+              color={saved.has(key) ? "#d64467" : "#405648"}
+            />
+          </button>
+        )}
         {d.active && (
           <span className="a-badge">
             {d.blackFriday ? "Black Friday" : `Save ${money(d.saving)}`}
@@ -882,7 +1004,10 @@ export function ItemDetail({
   }, [item.id]);
   const share = async () => {
     const rawUrl =
-      location.origin + catalogPaths[kind] + "?item=" + encodeURIComponent(item.id);
+      location.origin +
+      catalogPaths[kind] +
+      "?item=" +
+      encodeURIComponent(item.id);
     const url = await auraShareUrl(rawUrl);
     try {
       if (navigator.share)
@@ -929,245 +1054,255 @@ export function ItemDetail({
       >
         <div className="a-detail-main">
           <Gallery item={item} />
-      <div className="a-detail-title">
-        <div>
-          <h2>{nameOf(item)}</h2>
-          <div className="a-price">
-            {money(d.price)}
-            {period(item)}
-            {d.active && <del>{money(d.original)}</del>}
-          </div>
-        </div>
-        <div className="a-row">
-          <button className="a-icon" aria-label="Share item" onClick={share}>
-            <Share2 size={20} />
-          </button>
-          <button
-            className="a-icon"
-            aria-label="Save item"
-            onClick={() => toggleSaved(catalogs[kind], item.id)}
-          >
-            <Heart
-              size={20}
-              fill={
-                saved.has(`${catalogs[kind]}:${item.id}`) ? "#d64467" : "none"
-              }
-            />
-          </button>
-        </div>
-      </div>
-      {d.active && (
-        <div className="a-card">
-          <span className="a-badge">{item.promotion?.label || "On sale"}</span>
-          <h3>You save {money(d.saving)}</h3>
-          <p>{item.promotion?.terms || "Offer applies while available."}</p>
-          <small>
-            Ends{" "}
-            {new Date(item.promotion.endsAt).toLocaleString(undefined, {
-              dateStyle: "medium",
-              timeStyle: "short",
-            })}
-          </small>
-        </div>
-      )}
-      <p>{item.description}</p>
-      <dl className="a-definition">
-        {[
-          "dealType",
-          "propertyType",
-          "bedrooms",
-          "bathrooms",
-          "sizeSqm",
-          "make",
-          "model",
-          "year",
-          "condition",
-          "transmission",
-          "mileage",
-          "brand",
-          "audience",
-        ]
-          .filter((k) => item[k] != null && item[k] !== "")
-          .map((k) => (
-            <React.Fragment key={k}>
-              <dt>{label(k)}</dt>
-              <dd>{label(item[k])}</dd>
-            </React.Fragment>
-          ))}
-      </dl>
-      {["food", "grocery", "lifestyle"].includes(kind) && (
-        <>
-          <div className="a-two">
-            {item.availableSizes?.length > 0 && (
-              <Select
-                label="Size"
-                value={size}
-                onChange={setSize}
-                options={item.availableSizes}
-              />
-            )}{" "}
-            {item.availableColors?.length > 0 && (
-              <Select
-                label="Colour"
-                value={color}
-                onChange={setColor}
-                options={item.availableColors}
-              />
-            )}
-          </div>
-          {item.availableSpiceLevels?.length > 0 && (
-            <Select
-              label="Spice preference"
-              value={spice}
-              onChange={setSpice}
-              options={item.availableSpiceLevels}
-            />
-          )}{" "}
-          {item.availableAddons?.length > 0 && (
+          <div className="a-detail-title">
             <div>
-              <h3>Make it yours</h3>
-              {item.availableAddons.map((a: Row) => (
-                <label
-                  key={a.id}
-                  className="a-row"
-                  style={{ margin: "12px 0" }}
-                >
-                  <input
-                    type="checkbox"
-                    style={{ width: 18 }}
-                    checked={addons.includes(a.id)}
-                    onChange={(e) =>
-                      setAddons((old) =>
-                        e.target.checked
-                          ? [...old, a.id]
-                          : old.filter((id) => id !== a.id),
-                      )
-                    }
-                  />
-                  <span>{a.name}</span>
-                  <strong>{money(a.price)}</strong>
-                </label>
-              ))}
+              <h2>{nameOf(item)}</h2>
+              <div className="a-price">
+                {money(d.price)}
+                {period(item)}
+                {d.active && <del>{money(d.original)}</del>}
+              </div>
+            </div>
+            <div className="a-row">
+              <button
+                className="a-icon"
+                aria-label="Share item"
+                onClick={share}
+              >
+                <Share2 size={20} />
+              </button>
+              <button
+                className="a-icon"
+                aria-label="Save item"
+                onClick={() => toggleSaved(catalogs[kind], item.id)}
+              >
+                <Heart
+                  size={20}
+                  fill={
+                    saved.has(`${catalogs[kind]}:${item.id}`)
+                      ? "#d64467"
+                      : "none"
+                  }
+                />
+              </button>
+            </div>
+          </div>
+          {d.active && (
+            <div className="a-card">
+              <span className="a-badge">
+                {item.promotion?.label || "On sale"}
+              </span>
+              <h3>You save {money(d.saving)}</h3>
+              <p>{item.promotion?.terms || "Offer applies while available."}</p>
+              <small>
+                Ends{" "}
+                {new Date(item.promotion.endsAt).toLocaleString(undefined, {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })}
+              </small>
             </div>
           )}
-          <Field label="Notes for the seller (optional)">
-            <textarea
-              maxLength={500}
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
+          <p>{item.description}</p>
+          <dl className="a-definition">
+            {[
+              "dealType",
+              "propertyType",
+              "bedrooms",
+              "bathrooms",
+              "sizeSqm",
+              "make",
+              "model",
+              "year",
+              "condition",
+              "transmission",
+              "mileage",
+              "brand",
+              "audience",
+            ]
+              .filter((k) => item[k] != null && item[k] !== "")
+              .map((k) => (
+                <React.Fragment key={k}>
+                  <dt>{label(k)}</dt>
+                  <dd>{label(item[k])}</dd>
+                </React.Fragment>
+              ))}
+          </dl>
+          {["food", "grocery", "lifestyle"].includes(kind) && (
+            <>
+              <div className="a-two">
+                {item.availableSizes?.length > 0 && (
+                  <Select
+                    label="Size"
+                    value={size}
+                    onChange={setSize}
+                    options={item.availableSizes}
+                  />
+                )}{" "}
+                {item.availableColors?.length > 0 && (
+                  <Select
+                    label="Colour"
+                    value={color}
+                    onChange={setColor}
+                    options={item.availableColors}
+                  />
+                )}
+              </div>
+              {item.availableSpiceLevels?.length > 0 && (
+                <Select
+                  label="Spice preference"
+                  value={spice}
+                  onChange={setSpice}
+                  options={item.availableSpiceLevels}
+                />
+              )}{" "}
+              {item.availableAddons?.length > 0 && (
+                <div>
+                  <h3>Make it yours</h3>
+                  {item.availableAddons.map((a: Row) => (
+                    <label
+                      key={a.id}
+                      className="a-row"
+                      style={{ margin: "12px 0" }}
+                    >
+                      <input
+                        type="checkbox"
+                        style={{ width: 18 }}
+                        checked={addons.includes(a.id)}
+                        onChange={(e) =>
+                          setAddons((old) =>
+                            e.target.checked
+                              ? [...old, a.id]
+                              : old.filter((id) => id !== a.id),
+                          )
+                        }
+                      />
+                      <span>{a.name}</span>
+                      <strong>{money(a.price)}</strong>
+                    </label>
+                  ))}
+                </div>
+              )}
+              <Field label="Notes for the seller (optional)">
+                <textarea
+                  maxLength={500}
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </Field>
+              <div className="a-row between">
+                <div className="a-stepper">
+                  <button
+                    onClick={() => setQty(Math.max(1, qty - 1))}
+                    aria-label="Fewer items"
+                  >
+                    −
+                  </button>
+                  <strong>{qty}</strong>
+                  <button
+                    onClick={() => setQty(Math.min(99, qty + 1))}
+                    aria-label="More items"
+                  >
+                    +
+                  </button>
+                </div>
+                <Button
+                  onClick={addItem}
+                  disabled={
+                    item.isAvailable === false || item.inStock === false
+                  }
+                >
+                  Add to {kind === "lifestyle" ? "cart" : "basket"}
+                </Button>
+              </div>
+            </>
+          )}
+          {["property", "motor", "lifestyle"].includes(kind) && (
+            <>
+              <Notice error={contact.error} retry={contact.reload} />
+              <div className="a-detail-actions">
+                {contact.data?.phone && (
+                  <a
+                    className="a-button secondary"
+                    href={`tel:${contact.data.phone}`}
+                  >
+                    <Phone size={16} />
+                    Call
+                  </a>
+                )}
+                {contact.data?.whatsapp && (
+                  <a
+                    className="a-button secondary"
+                    href={`https://wa.me/${contact.data.whatsapp.replace("+", "")}?text=${encodeURIComponent("Hi, I’m interested in " + nameOf(item) + ".")}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <MessageCircle size={16} />
+                    WhatsApp
+                  </a>
+                )}
+                {contact.data?.canChat && (
+                  <Button secondary onClick={() => openChat(kind, item.id)}>
+                    <MessageCircle size={16} />
+                    Message owner
+                  </Button>
+                )}
+              </div>
+              {contact.data &&
+                !contact.data.phone &&
+                !contact.data.whatsapp &&
+                !contact.data.canChat && (
+                  <p>This owner has not added contact details yet.</p>
+                )}
+            </>
+          )}
+          <div className="a-detail-vendor">
+            <Photo
+              src={item.businessImage || shop?.heroImage || ""}
+              alt="Business profile"
             />
-          </Field>
-          <div className="a-row between">
-            <div className="a-stepper">
-              <button
-                onClick={() => setQty(Math.max(1, qty - 1))}
-                aria-label="Fewer items"
-              >
-                −
-              </button>
-              <strong>{qty}</strong>
-              <button
-                onClick={() => setQty(Math.min(99, qty + 1))}
-                aria-label="More items"
-              >
-                +
-              </button>
+            <div>
+              <small>
+                FROM YOUR LOCAL {kind === "food" ? "KITCHEN" : "SELLER"}
+              </small>
+              <strong>
+                {item.businessName ||
+                  shop?.name ||
+                  item.vendorName ||
+                  item.agentName ||
+                  item.dealerName ||
+                  "Independent seller"}
+              </strong>
+              <small>
+                {shop?.neighborhood ||
+                  item.vendorLocation ||
+                  item.neighborhood ||
+                  item.location ||
+                  ""}
+              </small>
             </div>
-            <Button
-              onClick={addItem}
-              disabled={item.isAvailable === false || item.inStock === false}
+          </div>
+        </div>
+        {related.length > 0 && (
+          <aside className="a-section a-detail-related">
+            <h2>Worth a look, too</h2>
+            <p>Related by category, seller and price.</p>
+            <div
+              className="a-grid"
+              style={{ gridTemplateColumns: "repeat(2,minmax(0,1fr))" }}
             >
-              Add to {kind === "lifestyle" ? "cart" : "basket"}
-            </Button>
-          </div>
-        </>
-      )}
-      {["property", "motor", "lifestyle"].includes(kind) && (
-        <>
-          <Notice error={contact.error} retry={contact.reload} />
-          <div className="a-detail-actions">
-            {contact.data?.phone && (
-              <a
-                className="a-button secondary"
-                href={`tel:${contact.data.phone}`}
-              >
-                <Phone size={16} />
-                Call
-              </a>
-            )}
-            {contact.data?.whatsapp && (
-              <a
-                className="a-button secondary"
-                href={`https://wa.me/${contact.data.whatsapp.replace("+", "")}?text=${encodeURIComponent("Hi, I’m interested in " + nameOf(item) + ".")}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <MessageCircle size={16} />
-                WhatsApp
-              </a>
-            )}
-            {contact.data?.canChat && (
-              <Button secondary onClick={() => openChat(kind, item.id)}>
-                <MessageCircle size={16} />
-                Message owner
-              </Button>
-            )}
-          </div>
-          {contact.data &&
-            !contact.data.phone &&
-            !contact.data.whatsapp &&
-            !contact.data.canChat && (
-              <p>This owner has not added contact details yet.</p>
-            )}
-        </>
-      )}
-      <div className="a-detail-vendor">
-        <Photo
-          src={item.businessImage || shop?.heroImage || ""}
-          alt="Business profile"
-        />
-        <div>
-          <small>
-            FROM YOUR LOCAL {kind === "food" ? "KITCHEN" : "SELLER"}
-          </small>
-          <strong>
-            {item.businessName ||
-              shop?.name ||
-              item.vendorName ||
-              item.agentName ||
-              item.dealerName ||
-              "Independent seller"}
-          </strong>
-          <small>
-            {shop?.neighborhood ||
-              item.vendorLocation ||
-              item.neighborhood ||
-              item.location ||
-              ""}
-          </small>
-        </div>
-      </div>
-        </div>
-      {related.length > 0 && (
-        <aside className="a-section a-detail-related">
-          <h2>Worth a look, too</h2>
-          <p>Related by category, seller and price.</p>
-          <div
-            className="a-grid"
-            style={{ gridTemplateColumns: "repeat(2,minmax(0,1fr))" }}
-          >
-            {related.map((r) => (
-              <ProductCard
-                key={r.id}
-                item={r}
-                kind={kind}
-                onOpen={() => onSelect(r)}
-              />
-            ))}
-          </div>
-        </aside>
-      )}
+              {related.map((r) => (
+                <ProductCard
+                  key={r.id}
+                  item={r}
+                  kind={kind}
+                  onOpen={() => onSelect(r)}
+                />
+              ))}
+            </div>
+          </aside>
+        )}
       </div>
     </Dialog>
   );

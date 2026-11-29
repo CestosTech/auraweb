@@ -52,7 +52,7 @@ const nav = [
   ["/groceries", "Groceries"],
   ["/homes", "Homes"],
   ["/motors", "Motors"],
-  ["/lifestyle", "Lifestyle"],
+  ["/lifestyle", "Shopping"],
   ["/services", "Services"],
 ];
 export default function WebPlatform() {
@@ -269,7 +269,7 @@ function Shell() {
         "Discover cars, bikes, and vehicles from trusted sellers across Liberia on Aura.",
     },
     lifestyle: {
-      title: "Lifestyle, Electronics & Fashion",
+      title: "Shopping",
       description:
         "Shop electronics, phones, fashion, shoes, and lifestyle products delivered across Liberia.",
     },
@@ -363,7 +363,13 @@ function Shell() {
     );
   else if (parts[0] === "admin") page = <AdminConsole />;
   else if (parts[0] === "portal")
-    page = <BusinessCenter initialId={parts[1]} />;
+    page = (
+      <BusinessCenter
+        initialId={parts[1]}
+        initialKind={new URLSearchParams(location.search).get("kind") || undefined}
+        initialCreate={new URLSearchParams(location.search).get("create") === "1"}
+      />
+    );
   else if (parts[0] === "join") page = <JoinTeam />;
   else if (parts[0] === "messages") page = <Inbox initialId={parts[1]} />;
   else if (parts[0] === "orders") page = <OrdersPage />;
@@ -421,15 +427,24 @@ function Shell() {
             </div>
           </button>
           <nav className="a-main-nav">
-            {nav.map(([href, title]) => (
-              <button
-                key={href}
-                className={path === href ? "active" : ""}
-                onClick={() => go(href)}
-              >
-                {title}
-              </button>
-            ))}
+            {nav.map(([href, title]) => {
+              const active =
+                href === "/"
+                  ? routeKey === "" || routeKey === "food"
+                  : path === href ||
+                    path.startsWith(`${href}/`) ||
+                    (href === "/homes" && routeKey === "real-estate") ||
+                    (href === "/groceries" && routeKey === "supermarket");
+              return (
+                <button
+                  key={href}
+                  className={active ? "active" : ""}
+                  onClick={() => go(href)}
+                >
+                  {title}
+                </button>
+              );
+            })}
           </nav>
           <div className="a-header-actions">
             <button
