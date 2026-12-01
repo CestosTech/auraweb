@@ -300,6 +300,10 @@ function Shell() {
     },
   };
   const routeKey = parts[0] || "";
+  const appScope =
+    routeKey === "" || routeKey === "food" || routeKey === "dine"
+      ? "food"
+      : routeKey;
   const routeMeta = routeSeoMap[routeKey];
   const hasDetailChild =
     ((routeKey === "events" || routeKey === "community" || routeKey === "live") &&
@@ -321,6 +325,12 @@ function Shell() {
           url: `${typeof window !== "undefined" ? window.location.origin : ""}${path}`,
         },
   );
+  useEffect(() => {
+    document.documentElement.dataset.app = appScope;
+    return () => {
+      delete document.documentElement.dataset.app;
+    };
+  }, [appScope]);
   useEffect(() => {
     if (privateRoute && !user) void requireLogin();
   }, [privateRoute, user?.uid, path]);
@@ -412,7 +422,7 @@ function Shell() {
         setTheme,
       }}
     >
-      <div className="a-shell" data-theme={theme}>
+      <div className="a-shell" data-theme={theme} data-app={appScope}>
         <header className="a-header">
           <button className="a-logo" onClick={() => go("/")}>
             <img

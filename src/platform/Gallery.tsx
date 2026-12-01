@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Volume2, VolumeX, Play, Pause, LoaderCircle, ChevronLeft, ChevronRight } from "lucide-react";
+import { Volume2, VolumeX, Play, Pause, LoaderCircle } from "lucide-react";
 import { Dialog, Photo } from "./ui";
 import { Row } from "./model";
 export function Gallery({ item }: { item: Row }) {
@@ -60,28 +60,6 @@ export function Gallery({ item }: { item: Row }) {
             </button>
           )}
         </div>
-        {media.length > 1 && (
-          <>
-            <button
-              type="button"
-              className="a-gallery-nav prev"
-              aria-label="Previous media"
-              disabled={index <= 0}
-              onClick={() => goTo(index - 1)}
-            >
-              <ChevronLeft size={18} />
-            </button>
-            <button
-              type="button"
-              className="a-gallery-nav next"
-              aria-label="Next media"
-              disabled={index >= media.length - 1}
-              onClick={() => goTo(index + 1)}
-            >
-              <ChevronRight size={18} />
-            </button>
-          </>
-        )}
       </div>
       {media.length > 1 && (
         <div className="a-gallery-dots" aria-hidden="true">

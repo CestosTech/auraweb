@@ -12,6 +12,29 @@ import {
   deleteToken,
   isSupported,
 } from "firebase/messaging";
+async function showWelcomeNotification(registration: ServiceWorkerRegistration) {
+  const title = "Welcome to Aura";
+  const options: NotificationOptions = {
+    body: "Push notifications are enabled. We’ll alert you about orders, messages, and updates.",
+    icon: "/aura-icon-192.png",
+    tag: "aura-push-welcome",
+  };
+  try {
+    if (typeof registration.showNotification === "function") {
+      await registration.showNotification(title, options);
+      return;
+    }
+  } catch {
+    /* Fall back to window Notification below. */
+  }
+  try {
+    if (typeof Notification !== "undefined") {
+      new Notification(title, options);
+    }
+  } catch {
+    /* Ignore if the browser suppresses foreground local notifications. */
+  }
+}
 export async function enablePush() {
   if (!(await isSupported()) || !("serviceWorker" in navigator))
     throw new Error(
@@ -56,6 +79,7 @@ export async function enablePush() {
   await setPushAccount(auth.currentUser?.uid || "");
   await command("/v1/devices", { token, targetType: "token", active: true });
   localStorage.setItem("aura_web_push_token", token);
+  await showWelcomeNotification(registration);
   return token;
 }
 export async function setPushAccount(uid: string) {
@@ -117,6 +141,7 @@ export function NotificationPage() {
         disabled={busy}
         onClick={async () => {
           setBusy(true);
+          setError(null);
           try {
             await enablePush();
             toast("Browser notifications enabled.");

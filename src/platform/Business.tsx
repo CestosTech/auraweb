@@ -419,11 +419,14 @@ function CommerceWorkspace({
                   <h2>{grocery ? "Your products" : "Your menu"}</h2>
                   {data.canManage && (
                     <Button
+                      className="a-mobile-icon-btn"
+                      aria-label={grocery ? "Add product" : "Add dish"}
+                      title={grocery ? "Add product" : "Add dish"}
                       disabled={data.profileRequired}
                       onClick={() => setItem({})}
                     >
-                      <Plus size={17} />
-                      {grocery ? "Add product" : "Add dish"}
+                      <Plus size={18} />
+                      <span>{grocery ? "Add product" : "Add dish"}</span>
                     </Button>
                   )}
                 </div>
@@ -472,9 +475,14 @@ function CommerceWorkspace({
                 <div className="a-row between" style={{ marginBottom: 24 }}>
                   <h2>Your delivery team</h2>
                   {data.canManage && (
-                    <Button onClick={() => setRider(true)}>
-                      <Plus size={17} />
-                      Add platform rider
+                    <Button
+                      className="a-mobile-icon-btn"
+                      aria-label="Add platform rider"
+                      title="Add platform rider"
+                      onClick={() => setRider(true)}
+                    >
+                      <Plus size={18} />
+                      <span>Add platform rider</span>
                     </Button>
                   )}
                 </div>
@@ -997,11 +1005,14 @@ function ListingWorkspace({
           onChange={(e) => setQuery(e.target.value)}
         />
         <Button
+          className="a-mobile-icon-btn"
+          aria-label="Add listing"
+          title="Add listing"
           disabled={profile.data?.profileRequired || !profile.data}
           onClick={() => setEditing({})}
         >
-          <Plus size={17} />
-          Add listing
+          <Plus size={18} />
+          <span>Add listing</span>
         </Button>
       </div>
       <div className="a-chips">
