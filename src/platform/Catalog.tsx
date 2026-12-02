@@ -661,10 +661,15 @@ export function Catalog({ kind }: { kind: Kind }) {
                     ))}
                   </div>
                 )}
-                {Object.values(filters).some(Boolean) && (
+                {Object.entries(filters).some(
+                  ([k, v]) => !["sort", "sale"].includes(k) && Boolean(v),
+                ) && (
                   <div className="a-active-filters" aria-label="Active filters">
                     {Object.entries(filters)
-                      .filter(([, v]) => Boolean(v))
+                      .filter(
+                        ([k, v]) =>
+                          !["sort", "sale"].includes(k) && Boolean(v),
+                      )
                       .map(([k, v]) => (
                         <button
                           key={k}
@@ -687,7 +692,12 @@ export function Catalog({ kind }: { kind: Kind }) {
                       type="button"
                       className="a-text-link"
                       style={{ fontSize: 12 }}
-                      onClick={() => setFilters({})}
+                      onClick={() =>
+                        setFilters((old) => ({
+                          ...(old.sort ? { sort: old.sort } : {}),
+                          ...(old.sale ? { sale: old.sale } : {}),
+                        }))
+                      }
                     >
                       Clear all
                     </button>
@@ -714,13 +724,78 @@ export function Catalog({ kind }: { kind: Kind }) {
               </div>
             ) : (
               <>
-                {(tab === "saved" || gridItems.length > 0) && (
-                  <div className="a-section-heading">
+                {(tab === "saved" ||
+                  gridItems.length > 0 ||
+                  filters.sale ||
+                  filters.sort) && (
+                  <div className="a-section-heading a-grid-bar">
                     <h2>
                       {tab === "saved"
                         ? `${filtered.length} saved`
                         : `${gridItems.length} finds for you`}
                     </h2>
+                    {tab !== "saved" && (
+                      <div className="a-sort-bar" role="group" aria-label="Sort items">
+                        <button
+                          type="button"
+                          className={!filters.sort && !filters.sale ? "active" : ""}
+                          onClick={() =>
+                            setFilters((old) => {
+                              const next = { ...old };
+                              delete next.sort;
+                              delete next.sale;
+                              return next;
+                            })
+                          }
+                        >
+                          Featured
+                        </button>
+                        {(items.some((r) => deal(r).active) || filters.sale) && (
+                          <button
+                            type="button"
+                            className={filters.sale ? "active" : ""}
+                            onClick={() =>
+                              setFilters((old) => ({
+                                ...old,
+                                sale: !old.sale || undefined,
+                              }))
+                            }
+                          >
+                            On sale
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className={filters.sort === "price_asc" ? "active" : ""}
+                          onClick={() =>
+                            setFilters((old) => ({
+                              ...old,
+                              sort:
+                                old.sort === "price_asc"
+                                  ? undefined
+                                  : "price_asc",
+                            }))
+                          }
+                        >
+                          Lowest price
+                        </button>
+                        <button
+                          type="button"
+                          className={filters.sort === "price_desc" ? "active" : ""}
+                          onClick={() =>
+                            setFilters((old) => ({
+                              ...old,
+                              sort:
+                                old.sort === "price_desc"
+                                  ? undefined
+                                  : "price_desc",
+                            }))
+                          }
+                        >
+                          Highest price
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
                 {!filtered.length && (
@@ -1457,18 +1532,38 @@ export function ProductCard({
       ? cart
           .filter((l) => l.kind === kind && l.item.id === item.id)
           .reduce((n, l) => n + l.quantity, 0)
-      : 0;
+      : 0,
+    photos = Array.isArray(item.images)
+      ? item.images.filter((src: unknown) => typeof src === "string" && src)
+      : [],
+    primaryPhoto = imageOf(item),
+    secondaryPhoto = photos.find((src: string) => src !== primaryPhoto) || "",
+    discountPct =
+      d.active && d.original > 0
+        ? Math.round((d.saving / d.original) * 100)
+        : 0,
+    colors: string[] =
+      kind === "lifestyle" && Array.isArray(item.availableColors)
+        ? Array.from(new Set(item.availableColors.filter(Boolean)))
+        : [],
+    sizes: string[] =
+      kind === "lifestyle" && Array.isArray(item.availableSizes)
+        ? Array.from(new Set(item.availableSizes.filter(Boolean)))
+        : [],
+    colorSwatches = colors
+      .map((c) => ({ label: c, shade: resolveColorShade(c) }))
+      .filter((c) => Boolean(c.shade));
   const handleQuickAction = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
+    if (unavailable) {
+      toast("This item is currently unavailable.");
+      return;
+    }
     if (kind === "food") {
       onOpen();
       return;
     }
     if (kind === "grocery" || kind === "lifestyle") {
-      if (unavailable) {
-        toast("This item is currently unavailable.");
-        return;
-      }
       if (needsOptions) {
         onOpen();
         return;
@@ -1479,16 +1574,43 @@ export function ProductCard({
     void openChat(kind, item.id);
   };
   return (
-    <article className="a-product">
+    <article
+      className={`a-product${kind === "lifestyle" ? " a-product-portrait" : ""}${unavailable ? " is-unavailable" : ""}`}
+    >
       <div className="a-product-media">
         <button
           type="button"
+          className={`a-product-media-btn${secondaryPhoto ? " has-alt" : ""}`}
           onClick={onOpen}
-          style={{ width: "100%", height: "100%" }}
           aria-label={`View ${nameOf(item)}`}
         >
-          <Photo src={imageOf(item)} alt={nameOf(item)} />
+          <Photo
+            src={primaryPhoto}
+            alt={nameOf(item)}
+            className="a-product-img-primary"
+          />
+          {secondaryPhoto && (
+            <img
+              src={secondaryPhoto}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              aria-hidden="true"
+              className="a-product-img-secondary"
+            />
+          )}
         </button>
+        {unavailable ? (
+          <span className="a-product-tag soldout">Sold out</span>
+        ) : d.active ? (
+          <span className="a-product-tag sale">
+            {d.blackFriday
+              ? "Black Friday"
+              : discountPct > 0
+                ? `-${discountPct}%`
+                : `Save ${money(d.saving)}`}
+          </span>
+        ) : null}
         {!hideFavorite && (
           <button
             type="button"
@@ -1500,60 +1622,101 @@ export function ProductCard({
             }}
           >
             <Heart
-              size={19}
+              size={18}
               fill={saved.has(key) ? "#d64467" : "none"}
-              color={saved.has(key) ? "#d64467" : "#405648"}
+              color={saved.has(key) ? "#d64467" : "currentColor"}
             />
           </button>
         )}
-        {d.active && (
-          <span className="a-badge">
-            {d.blackFriday ? "Black Friday" : `Save ${money(d.saving)}`}
+        {photos.length > 1 && (
+          <span className="a-product-dots" aria-hidden="true">
+            {photos.slice(0, 4).map((_: string, idx: number) => (
+              <i key={idx} className={idx === 0 ? "active" : ""} />
+            ))}
           </span>
         )}
-      </div>
-      <div className="a-product-body">
-        <small>
-          {item.businessName ||
-            item.vendorName ||
-            item.supermarketName ||
-            item.neighborhood ||
-            item.categoryLabel ||
-            item.category}
-        </small>
-        <button type="button" onClick={onOpen} style={{ textAlign: "left" }}>
-          <h3>{nameOf(item)}</h3>
-        </button>
-        <div className="a-product-bottom">
-          <div className="a-price">
-            {money(d.price)}
-            {period(item)}
-            {d.active && <del>{money(d.original)}</del>}
-          </div>
-          <button
-            type="button"
-            className={`a-add${inCartQty > 0 ? " in-cart" : ""}`}
-            onClick={handleQuickAction}
-            aria-label={
-              kind === "food" || needsOptions
+        <button
+          type="button"
+          className={`a-add a-add-float${inCartQty > 0 ? " in-cart" : ""}`}
+          disabled={unavailable}
+          onClick={handleQuickAction}
+          aria-label={
+            unavailable
+              ? "Currently unavailable"
+              : kind === "food" || needsOptions
                 ? "Choose item options"
                 : kind === "grocery"
                   ? "Add to basket"
                   : kind === "lifestyle"
                     ? "Add to cart"
                     : "Message owner"
-            }
-          >
-            {["food", "grocery", "lifestyle"].includes(kind) ? (
-              inCartQty > 0 ? (
-                <span className="a-add-qty">{inCartQty}</span>
-              ) : (
-                <Plus size={19} />
-              )
+          }
+        >
+          {["food", "grocery", "lifestyle"].includes(kind) ? (
+            inCartQty > 0 ? (
+              <span className="a-add-qty">{inCartQty}</span>
             ) : (
-              <MessageCircle size={18} />
+              <Plus size={18} />
+            )
+          ) : (
+            <MessageCircle size={17} />
+          )}
+        </button>
+      </div>
+      <div className="a-product-body">
+        <div className="a-product-meta">
+          <small>
+            {item.businessName ||
+              item.vendorName ||
+              item.supermarketName ||
+              item.neighborhood ||
+              item.categoryLabel ||
+              item.category}
+          </small>
+          {Number(item.rating) > 0 && (
+            <span className="a-product-rating">
+              <Star size={11} fill="#edae25" color="#edae25" />
+              {Number(item.rating).toFixed(1)}
+            </span>
+          )}
+        </div>
+        {(colorSwatches.length > 0 || sizes.length > 0) && (
+          <div className="a-product-variants-preview" aria-label="Available options">
+            {colorSwatches.length > 0 && (
+              <span className="a-mini-swatches">
+                {colorSwatches.slice(0, 4).map((c) => (
+                  <span
+                    key={c.label}
+                    className="a-mini-swatch"
+                    style={{ backgroundColor: c.shade }}
+                    title={c.label}
+                  />
+                ))}
+                {colorSwatches.length > 4 && (
+                  <span className="a-mini-more">+{colorSwatches.length - 4}</span>
+                )}
+              </span>
             )}
-          </button>
+            {sizes.length > 0 && (
+              <span className="a-mini-sizes">
+                {sizes.length <= 3 ? sizes.join(" · ") : `${sizes.length} sizes`}
+              </span>
+            )}
+          </div>
+        )}
+        <button
+          type="button"
+          className="a-product-title-btn"
+          onClick={onOpen}
+        >
+          <h3>{nameOf(item)}</h3>
+        </button>
+        <div className="a-product-bottom">
+          <div className={`a-price${d.active ? " is-sale" : ""}`}>
+            {money(d.price)}
+            {period(item)}
+            {d.active && <del>{money(d.original)}</del>}
+          </div>
         </div>
       </div>
     </article>
@@ -1563,6 +1726,23 @@ const shoppingColorAliases: Record<string, string> = {
   cream: "#fff1d2", charcoal: "#36454f", nude: "#d9ad91",
   burgundy: "#800020", "rose gold": "#b76e79", "navy blue": "#000080",
 };
+function resolveColorShade(option: string): string | undefined {
+  const key = option.trim().toLowerCase();
+  const candidate = shoppingColorAliases[key] || key.replace(/[\s-]/g, "");
+  return /^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(candidate) ||
+    (/^[a-z]+$/.test(candidate) &&
+      ![
+        "inherit",
+        "initial",
+        "unset",
+        "revert",
+        "currentcolor",
+        "transparent",
+      ].includes(candidate) &&
+      globalThis.CSS?.supports?.("color", candidate))
+    ? candidate
+    : undefined;
+}
 
 function ShoppingVariantPicker({ label, options, value, onChange, swatches = false }: {
   label: string;
@@ -1577,11 +1757,7 @@ function ShoppingVariantPicker({ label, options, value, onChange, swatches = fal
     <legend>{label}{swatches && value ? ` · ${value}` : ""}</legend>
     <div className="a-shop-variant-options">
       {Array.from(new Set(options)).map((option) => {
-        const key = option.trim().toLowerCase();
-        const candidate = shoppingColorAliases[key] || key.replace(/[\s-]/g, "");
-        const shade = swatches && (/^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(candidate) ||
-          /^[a-z]+$/.test(candidate) && !["inherit", "initial", "unset", "revert", "currentcolor", "transparent"].includes(candidate) &&
-          globalThis.CSS?.supports("color", candidate)) ? candidate : undefined;
+        const shade = swatches ? resolveColorShade(option) : undefined;
         return <label className="a-shop-variant" key={option} title={option}>
           <input className="sr-only" type="radio" name={group} aria-label={option} checked={value === option} onChange={() => onChange(option)} />
           <span className={shade ? "a-shop-swatch" : "a-shop-size"} style={shade ? { backgroundColor: shade } : undefined} aria-hidden="true">
