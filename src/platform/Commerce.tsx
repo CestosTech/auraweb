@@ -288,6 +288,7 @@ export function Checkout({
     [quote, setQuote] = useState<Row | null>(null),
     [error, setError] = useState<string | null>(null),
     [quoting, setQuoting] = useState(true),
+    [quoteAttempt, setQuoteAttempt] = useState(0),
     [busy, setBusy] = useState(false),
     [uncertain, setUncertain] = useState(false);
   const pending = useRef<{ key: string; body: Row } | null>(null),
@@ -343,7 +344,7 @@ export function Checkout({
       alive = false;
       clearTimeout(timer);
     };
-  }, [quoteFingerprint]);
+  }, [quoteFingerprint, quoteAttempt]);
   const tables = (merchant.diningTables || []).filter((t: Row) => t.active);
   const submit = async () => {
     if (!quote || busy) return;
@@ -515,7 +516,14 @@ export function Checkout({
           }
         />
       </fieldset>
-      <Notice error={error || saved.error} />
+      <Notice
+        error={error || saved.error}
+        retry={() => {
+          setError(null);
+          saved.reload();
+          setQuoteAttempt((n) => n + 1);
+        }}
+      />
       <Button
         style={{ width: "100%", marginTop: 18 }}
         disabled={

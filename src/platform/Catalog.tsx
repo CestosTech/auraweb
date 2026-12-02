@@ -50,6 +50,7 @@ import {
   Notice,
   Empty,
   Busy,
+  GridSkeleton,
   ShoeIcon,
 } from "./ui";
 import { Gallery } from "./Gallery";
@@ -670,7 +671,7 @@ export function Catalog({ kind }: { kind: Kind }) {
               retry={feed.reload}
             />
             {feed.loading ? (
-              <Busy />
+              <GridSkeleton />
             ) : tab === "shops" ? (
               <div className="a-grid">
                 {shopRows.map((s: Row) => (
@@ -818,7 +819,8 @@ export function Catalog({ kind }: { kind: Kind }) {
               ))}
               <button onClick={() => setBasket(true)}>
                 <ShoppingBag size={18} />
-                Cart {count || ""}
+                Cart
+                {count > 0 && <small className="a-count">{count}</small>}
               </button>
             </>
           ) : (
@@ -854,7 +856,8 @@ export function Catalog({ kind }: { kind: Kind }) {
               </button>
               <button onClick={() => setBasket(true)}>
                 <ShoppingBasket size={18} />
-                Basket {count || ""}
+                Basket
+                {count > 0 && <small className="a-count">{count}</small>}
               </button>
             </>
           )}
@@ -1346,7 +1349,7 @@ function KitchenStorefront({
         )}
 
         {loading ? (
-          <Busy />
+          <GridSkeleton count={6} />
         ) : allKitchenItemsCount === 0 ? (
           <div className="a-kitchen-empty">
             <span className="a-kitchen-empty-icon" aria-hidden="true">
@@ -1427,13 +1430,18 @@ export function ProductCard({
   hideFavorite?: boolean;
   onOpen: () => void;
 }) {
-  const { add, openChat, saved, toggleSaved, toast } = usePlatform(),
+  const { add, cart, openChat, saved, toggleSaved, toast } = usePlatform(),
     d = deal(item),
     key = `${catalogs[kind]}:${item.id}`,
     unavailable = item.isAvailable === false || item.inStock === false,
     needsOptions =
       kind === "lifestyle" &&
-      (item.availableSizes?.length > 0 || item.availableColors?.length > 0);
+      (item.availableSizes?.length > 0 || item.availableColors?.length > 0),
+    inCartQty = ["food", "grocery", "lifestyle"].includes(kind)
+      ? cart
+          .filter((l) => l.kind === kind && l.item.id === item.id)
+          .reduce((n, l) => n + l.quantity, 0)
+      : 0;
   const handleQuickAction = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     if (kind === "food") {
@@ -1508,7 +1516,7 @@ export function ProductCard({
           </div>
           <button
             type="button"
-            className="a-add"
+            className={`a-add${inCartQty > 0 ? " in-cart" : ""}`}
             onClick={handleQuickAction}
             aria-label={
               kind === "food" || needsOptions
@@ -1521,7 +1529,11 @@ export function ProductCard({
             }
           >
             {["food", "grocery", "lifestyle"].includes(kind) ? (
-              <Plus size={19} />
+              inCartQty > 0 ? (
+                <span className="a-add-qty">{inCartQty}</span>
+              ) : (
+                <Plus size={19} />
+              )
             ) : (
               <MessageCircle size={18} />
             )}

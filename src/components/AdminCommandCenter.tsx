@@ -83,7 +83,7 @@ export const AdminCommandCenter: React.FC<{ onClose: () => void; embedded?: bool
   }), [data]);
   const Container = embedded ? 'section' : 'main';
   const Heading = embedded ? 'h2' : 'h1';
-  return <Container className={embedded ? 'rounded-3xl border border-slate-200 bg-white text-slate-900' : 'min-h-screen bg-[#f4f6f5] text-slate-900'}>
+  return <Container className={embedded ? 'a-command-center rounded-3xl border border-slate-200 bg-white text-slate-900' : 'a-command-center min-h-screen bg-[#f4f6f5] text-slate-900'}>
     <header className={embedded ? 'border-b border-slate-200' : 'sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur'}>
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-start gap-3"><div className="shrink-0 rounded-xl bg-slate-900 p-2 text-white"><Activity size={19} /></div><div className="min-w-0"><Heading className="a-command-title">Manual Command Center</Heading><p className="a-command-subtitle text-xs text-slate-500">Orders, rider dispatch and kitchen alerts</p></div></div>

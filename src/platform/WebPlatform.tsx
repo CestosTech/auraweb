@@ -464,8 +464,9 @@ function Shell() {
           <div className="a-header-actions">
             <button
               key={pulse}
-              className={`a-icon ${pulse ? "a-favorite-pop" : ""}`}
+              className={`a-icon ${new URLSearchParams(url.split("?")[1] || "").get("tab") === "saved" ? "active " : ""}${pulse ? "a-favorite-pop" : ""}`}
               aria-label="Saved items"
+              title="Saved items"
               onClick={() => {
                 void requireLogin().then((ok) => {
                   if (ok)
@@ -485,8 +486,9 @@ function Shell() {
               <Heart size={21} />
             </button>
             <button
-              className="a-icon"
+              className={`a-icon${routeKey === "messages" ? " active" : ""}`}
               aria-label={`Messages${unreadChat ? ", unread messages" : ""}`}
+              title="Messages"
               onClick={() => go("/messages")}
             >
               <MessageCircle size={21} />
@@ -495,31 +497,35 @@ function Shell() {
               )}
             </button>
             <button
-              className="a-icon"
+              className={`a-icon${routeKey === "notifications" ? " active" : ""}`}
               aria-label="Notifications"
+              title="Notifications"
               onClick={() => go("/notifications")}
             >
               <Bell size={21} />
               {unread > 0 && <small className="a-count">{unread}</small>}
             </button>
             <button
-              className="a-icon"
+              className={`a-icon${routeKey === "portal" ? " active" : ""}`}
               aria-label="Business workspace"
+              title="Business workspace"
               onClick={() => go("/portal")}
             >
               <Store size={21} />
             </button>
             <button
-              className="a-icon"
+              className={`a-icon${routeKey === "account" ? " active" : ""}`}
               aria-label="Account"
+              title="Account"
               onClick={() => go("/account")}
             >
               <User size={21} />
             </button>
             {["admin", "super_admin"].includes(user?.role || "") && (
               <button
-                className="a-icon"
+                className={`a-icon${routeKey === "admin" ? " active" : ""}`}
                 aria-label="Administration"
+                title="Administration"
                 onClick={() => go("/admin")}
               >
                 <ShieldCheck />

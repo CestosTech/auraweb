@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import { GoogleAuthProvider, RecaptchaVerifier, signInWithPhoneNumber, signInWithPopup, ConfirmationResult } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import { useAuth } from '../context/AuthContext';
@@ -34,9 +35,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
   const verifier = useRef<RecaptchaVerifier | null>(null);
   const container = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!isOpen) { verifier.current?.clear(); verifier.current = null; setConfirmation(null); setRequestedPhone(''); setCode(''); setError(''); }
-    return () => { verifier.current?.clear(); verifier.current = null; };
-  }, [isOpen]);
+    if (!isOpen) { verifier.current?.clear(); verifier.current = null; setConfirmation(null); setRequestedPhone(''); setCode(''); setError(''); return; }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); verifier.current?.clear(); verifier.current = null; };
+  }, [isOpen, busy, onClose]);
   if (!isOpen) return null;
   const finish = () => { setUserDirectly({} as any); onClose(); };
   const failure = (value: unknown) => {
@@ -84,21 +87,46 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
     } catch (value) { failure(value); verifier.current?.clear(); verifier.current = null; }
     finally { setBusy(false); }
   };
-  return <div className="fixed inset-0 z-[500] bg-black/50 flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Sign in to Aura">
-    <form onSubmit={submit} className="bg-white rounded-3xl p-5 w-full max-w-md space-y-4 max-h-[90vh] overflow-y-auto">
-      <div className="flex justify-between items-center"><h2 className="font-bold text-xl">Sign in to Aura</h2>
-        <button type="button" onClick={onClose} disabled={busy} aria-label="Close">✕</button></div>
-      <button type="button" disabled={busy} onClick={google} className="w-full border rounded-xl p-3 font-semibold">Continue with Google</button>
-      <button type="button" disabled={busy || !!confirmation} onClick={() => setPhoneMode(!phoneMode)} className="w-full p-2">Continue with phone</button>
-      {phoneMode && <>
-        <label className="block">Phone number<div className="mt-1 flex overflow-hidden rounded-xl border"><span className="flex items-center border-r bg-gray-50 px-3 text-gray-700">+231</span><input required type="tel" autoComplete="tel-national" inputMode="tel" placeholder="770 400 338" disabled={busy || !!confirmation} value={phone} onChange={e => { setPhone(localLiberianInput(e.target.value)); setError(''); }} className="min-w-0 flex-1 p-3 outline-none" /></div></label>
-        {confirmation && <><p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">Verification code requested for <strong>{requestedPhone}</strong>. Check your SMS messages.</p><label className="block">6-digit SMS code<input required autoComplete="one-time-code" inputMode="numeric" value={code} disabled={busy} onChange={e => setCode(e.target.value)} className="border rounded-xl p-3 w-full" /></label></>}
-        <button disabled={busy} className="w-full rounded-xl bg-[#06C167] text-white font-bold p-3">{busy ? 'Please wait…' : confirmation ? 'Verify code' : 'Send SMS code'}</button>
-        {confirmation && <button type="button" disabled={busy} onClick={() => { setConfirmation(null); setRequestedPhone(''); setCode(''); }} className="w-full p-2">Use a different number</button>}
-      </>}
-      <p className="text-xs text-gray-600 leading-relaxed">Read our <a href="/terms" target="_blank" rel="noopener noreferrer" className="underline">Terms &amp; Conditions</a> and <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline">Privacy Policy</a>.</p>
-      <div ref={container} />
-      {error && <p role="alert" className="text-red-700">{error}</p>}
+  return <div
+    className="a-backdrop"
+    style={{ zIndex: 500 }}
+    role="dialog"
+    aria-modal="true"
+    aria-label="Sign in to Aura"
+    onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}
+  >
+    <form onSubmit={submit} className="a-dialog a-login-dialog">
+      <header>
+        <h2>Sign in to Aura</h2>
+        <button type="button" className="a-icon" onClick={onClose} disabled={busy} aria-label="Close">
+          <X size={20} />
+        </button>
+      </header>
+      <div className="a-dialog-body a-stack">
+        <button type="button" disabled={busy} onClick={google} className="a-button secondary" style={{ width: '100%' }}>Continue with Google</button>
+        <button type="button" disabled={busy || !!confirmation} onClick={() => setPhoneMode(!phoneMode)} className="a-button secondary" style={{ width: '100%' }}>Continue with phone</button>
+        {phoneMode && <>
+          <label className="a-field">
+            <span>Phone number</span>
+            <div className="a-login-phone">
+              <span>+231</span>
+              <input required type="tel" autoComplete="tel-national" inputMode="tel" placeholder="770 400 338" disabled={busy || !!confirmation} value={phone} onChange={e => { setPhone(localLiberianInput(e.target.value)); setError(''); }} />
+            </div>
+          </label>
+          {confirmation && <>
+            <p role="status" className="a-login-status">Verification code requested for <strong>{requestedPhone}</strong>. Check your SMS messages.</p>
+            <label className="a-field">
+              <span>6-digit SMS code</span>
+              <input required autoComplete="one-time-code" inputMode="numeric" value={code} disabled={busy} onChange={e => setCode(e.target.value)} />
+            </label>
+          </>}
+          <button disabled={busy} className="a-button" style={{ width: '100%' }}>{busy ? 'Please wait…' : confirmation ? 'Verify code' : 'Send SMS code'}</button>
+          {confirmation && <button type="button" disabled={busy} onClick={() => { setConfirmation(null); setRequestedPhone(''); setCode(''); }} className="a-button secondary" style={{ width: '100%' }}>Use a different number</button>}
+        </>}
+        <p className="a-login-legal">Read our <a href="/terms" target="_blank" rel="noopener noreferrer">Terms &amp; Conditions</a> and <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</p>
+        <div ref={container} />
+        {error && <div role="alert" className="a-error" style={{ margin: 0 }}>{error}</div>}
+      </div>
     </form>
   </div>;
 };

@@ -249,6 +249,20 @@ export const Busy = ({ text = "Loading..." }: { text?: string }) => (
     {text}
   </div>
 );
+export const GridSkeleton = ({ count = 8 }: { count?: number }) => (
+  <div className="a-grid" role="status" aria-label="Loading items">
+    {Array.from({ length: count }, (_, i) => (
+      <div key={i} className="a-skeleton-card" aria-hidden="true">
+        <div className="a-skeleton-media" />
+        <div className="a-skeleton-body">
+          <div className="a-skeleton-line short" />
+          <div className="a-skeleton-line" />
+          <div className="a-skeleton-line medium" />
+        </div>
+      </div>
+    ))}
+  </div>
+);
 export const Empty = ({
   title,
   children,

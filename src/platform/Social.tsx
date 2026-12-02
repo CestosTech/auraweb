@@ -28,6 +28,7 @@ import {
   Photo,
   Notice,
   Busy,
+  GridSkeleton,
   Empty,
 } from "./ui";
 import { Gallery } from "./Gallery";
@@ -399,7 +400,7 @@ export function Social({
       )}
       <Notice error={feed.error} retry={feed.reload} />
       {feed.loading ? (
-        <Busy />
+        <GridSkeleton count={6} />
       ) : rows.length ? (
         <div className="a-grid">
           {rows.map((r: Row) => (
@@ -1459,7 +1460,7 @@ export function SocialModeration({ onClose, initialTab = "events" }: { onClose: 
                 {r.organizerName || r.targetId} · {label(r.status)}
               </p>
               {tab === "reports" ? (
-                <>
+                <div className="a-actions">
                   <Button
                     secondary
                     onClick={() =>
@@ -1495,7 +1496,7 @@ export function SocialModeration({ onClose, initialTab = "events" }: { onClose: 
                   >
                     Mark reviewed
                   </Button>
-                </>
+                </div>
               ) : (
                 <Button
                   secondary

@@ -74,43 +74,32 @@ export function Account() {
   return (
     <section className="a-page narrow">
       <h1>Your account</h1>
-      <LegalLinks />
-      <section className="a-section a-card">
-        <h2>Customer support</h2>
-        <p>Get help from the Aura team.</p>
-        <div className="a-stack">
-          <Button onClick={() => void openSupportChat()} disabled={supportBusy}>
-            <MessageCircle size={18} /> {supportBusy ? "Opening chat…" : "Chat with Aura Support"}
-          </Button>
-          <Button secondary onClick={() => { window.location.href = "mailto:support@auralr.com"; }}>
-            <Mail size={18} /> support@auralr.com
-          </Button>
-          <Button secondary onClick={() => { window.location.href = "tel:+2310770400338"; }}>
-            <Phone size={18} /> +2310770400338
-          </Button>
-        </div>
-        <small>In chat, you can attach images and record voice notes.</small>
-      </section>
-      <section className="a-section a-card">
-        <h3>Appearance</h3>
-        <p>Choose the look that feels right for you.</p>
-        <Select
-          label="Theme"
-          value={theme}
-          options={[
-            { value: "light", label: "Light" },
-            { value: "dark", label: "Dark" },
-          ]}
-          onChange={(v) => setTheme(v as "light" | "dark")}
-        />
-      </section>
       <div className="a-section a-card">
         <h2>{user?.name || "Welcome to Aura"}</h2>
-        <p>{user?.email}</p>
+        <p>{user?.email || "Sign in to sync your saved items, orders, and rewards."}</p>
         {!user && <Button onClick={() => void requireLogin()}>Sign in</Button>}
       </div>
       {user && (
         <>
+          <section className="a-section a-card a-aura-points-card">
+            <div className="a-aura-points-head"><span>✦</span><div><small>AURA REWARDS</small><h2>Aura Points</h2></div><strong>{auraPoints.loading ? "…" : Number(auraPoints.data?.balance || 0).toLocaleString()}</strong></div>
+            <p>Earn points when your posts are approved, friends visit from your invite, and your orders are fulfilled.</p>
+            <div className="a-aura-points-periods"><span>This week <b>{Number(auraPoints.data?.weekPoints || 0)} pts</b></span><span>This month <b>{Number(auraPoints.data?.monthPoints || 0)} pts</b></span></div>
+            <div className="a-aura-points-actions"><Button onClick={() => void invite()}>Invite a friend</Button><Button secondary onClick={auraPoints.reload} disabled={auraPoints.loading}>Refresh</Button></div>
+            {auraPoints.error && <p className="a-aura-points-error" role="status">{auraPoints.error}</p>}
+            {!!auraPoints.data?.recent?.length && <div className="a-aura-points-recent"><h3>Recent earnings</h3>{auraPoints.data.recent.slice(0, 5).map((entry: Row) => <div className="a-aura-points-entry" key={entry.id}><span><b>{({signup:"Welcome to Aura",share_visit:"Friend visited from your link",post:"Post approved",order:"Order fulfilled"} as Record<string,string>)[entry.type] || "Aura activity"}</b><small>{entry.earnedAt && Number.isFinite(Number(entry.earnedAt)) ? new Date(Number(entry.earnedAt)).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }) : ""}</small></span><strong>+{Number(entry.points || 0)} pts</strong></div>)}</div>}
+          </section>
+          <section className="a-section a-card">
+            <h3>Ready for your next delivery</h3>
+            <p>{details.phone || "Add a delivery phone number"}</p>
+            <p>
+              {details.address ||
+                "Save a delivery address for a quicker checkout."}
+            </p>
+            <Button secondary onClick={() => setEdit(true)}>
+              Edit delivery details
+            </Button>
+          </section>
           <section className="a-section a-card">
             <h3>Your priority app</h3>
             <p>Choose what you want to see first in Food.</p>
@@ -153,25 +142,6 @@ export function Account() {
               Receive occasional special offer notifications
             </label>
           </section>
-          <section className="a-section a-card a-aura-points-card">
-            <div className="a-aura-points-head"><span>✦</span><div><small>AURA REWARDS</small><h2>Aura Points</h2></div><strong>{auraPoints.loading ? "…" : Number(auraPoints.data?.balance || 0).toLocaleString()}</strong></div>
-            <p>Earn points when your posts are approved, friends visit from your invite, and your orders are fulfilled.</p>
-            <div className="a-aura-points-periods"><span>This week <b>{Number(auraPoints.data?.weekPoints || 0)} pts</b></span><span>This month <b>{Number(auraPoints.data?.monthPoints || 0)} pts</b></span></div>
-            <div className="a-aura-points-actions"><Button onClick={() => void invite()}>Invite a friend</Button><Button secondary onClick={auraPoints.reload} disabled={auraPoints.loading}>Refresh</Button></div>
-            {auraPoints.error && <p className="a-aura-points-error" role="status">{auraPoints.error}</p>}
-            {!!auraPoints.data?.recent?.length && <div className="a-aura-points-recent"><h3>Recent earnings</h3>{auraPoints.data.recent.slice(0, 5).map((entry: Row) => <div className="a-aura-points-entry" key={entry.id}><span><b>{({signup:"Welcome to Aura",share_visit:"Friend visited from your link",post:"Post approved",order:"Order fulfilled"} as Record<string,string>)[entry.type] || "Aura activity"}</b><small>{entry.earnedAt && Number.isFinite(Number(entry.earnedAt)) ? new Date(Number(entry.earnedAt)).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }) : ""}</small></span><strong>+{Number(entry.points || 0)} pts</strong></div>)}</div>}
-          </section>
-          <section className="a-section a-card">
-            <h3>Ready for your next delivery</h3>
-            <p>{details.phone || "Add a delivery phone number"}</p>
-            <p>
-              {details.address ||
-                "Save a delivery address for a quicker checkout."}
-            </p>
-            <Button secondary onClick={() => setEdit(true)}>
-              Edit delivery details
-            </Button>
-          </section>
           <section className="a-section a-card">
             <h3>Familiar food, wherever you go</h3>
             <p>
@@ -207,6 +177,19 @@ export function Account() {
           </section>
         </>
       )}
+      <section className="a-section a-card">
+        <h3>Appearance</h3>
+        <p>Choose the look that feels right for you.</p>
+        <Select
+          label="Theme"
+          value={theme}
+          options={[
+            { value: "light", label: "Light" },
+            { value: "dark", label: "Dark" },
+          ]}
+          onChange={(v) => setTheme(v as "light" | "dark")}
+        />
+      </section>
       <div className="a-stack a-section">
         <Button secondary onClick={() => go("/messages")}>
           Messages
@@ -233,6 +216,25 @@ export function Account() {
           </Button>
         )}
       </div>
+      <section className="a-section a-card">
+        <h2>Customer support</h2>
+        <p>Get help from the Aura team.</p>
+        <div className="a-stack">
+          <Button onClick={() => void openSupportChat()} disabled={supportBusy}>
+            <MessageCircle size={18} /> {supportBusy ? "Opening chat…" : "Chat with Aura Support"}
+          </Button>
+          <Button secondary onClick={() => { window.location.href = "mailto:support@auralr.com"; }}>
+            <Mail size={18} /> support@auralr.com
+          </Button>
+          <Button secondary onClick={() => { window.location.href = "tel:+2310770400338"; }}>
+            <Phone size={18} /> +2310770400338
+          </Button>
+        </div>
+        <small style={{ display: "block", marginTop: 12 }}>In chat, you can attach images and record voice notes.</small>
+      </section>
+      <div className="a-section">
+        <LegalLinks />
+      </div>
       <Notice error={error || delivery.error || preferences.error} />
       {edit && (
         <Dialog
@@ -258,30 +260,31 @@ export function Account() {
               }
             />
           </Field>
-          <p>{details.address}</p>
-          <Button secondary onClick={() => setMap(true)}>
-            Choose address & map pin
-          </Button>
+          {details.address && <p>{details.address}</p>}
           <Notice error={error} />
-          <Button
-            style={{ marginTop: 20 }}
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              try {
-                await command("/v1/me/delivery", details);
-                delivery.reload();
-                setEdit(false);
-                toast("Delivery details saved");
-              } catch (e) {
-                setError(friendly(e));
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            Save delivery details
-          </Button>
+          <div className="a-stack" style={{ marginTop: 14 }}>
+            <Button secondary onClick={() => setMap(true)}>
+              Choose address &amp; map pin
+            </Button>
+            <Button
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await command("/v1/me/delivery", details);
+                  delivery.reload();
+                  setEdit(false);
+                  toast("Delivery details saved");
+                } catch (e) {
+                  setError(friendly(e));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Save delivery details
+            </Button>
+          </div>
           {map && (
             <LocationDialog
               initial={details}

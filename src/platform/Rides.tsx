@@ -127,20 +127,22 @@ export function Rides() {
                   {ride.proposedDriverName} proposes{" "}
                   {money(ride.proposedPriceMinor / 100)}
                 </h3>
-                <Button disabled={busy} onClick={() => action("confirm")}>
-                  Confirm price
-                </Button>
-                <Button
-                  secondary
-                  disabled={busy}
-                  onClick={() => action("decline_price")}
-                >
-                  Find another driver
-                </Button>
+                <div className="a-actions" style={{ marginTop: 12 }}>
+                  <Button disabled={busy} onClick={() => action("confirm")}>
+                    Confirm price
+                  </Button>
+                  <Button
+                    secondary
+                    disabled={busy}
+                    onClick={() => action("decline_price")}
+                  >
+                    Find another driver
+                  </Button>
+                </div>
               </>
             )}
             {ride.driverProfile && (
-              <div className="a-list-card">
+              <div className="a-list-card" style={{ marginTop: 14 }}>
                 <Photo
                   src={ride.driverProfile.photoUrl}
                   style={{ width: 64, height: 64, borderRadius: "50%" }}
@@ -161,9 +163,11 @@ export function Rides() {
                 )}
               </div>
             )}
-            <Button secondary disabled={busy} onClick={() => action("cancel")}>
-              Cancel ride
-            </Button>
+            <div style={{ marginTop: 14 }}>
+              <Button secondary disabled={busy} onClick={() => action("cancel")}>
+                Cancel ride
+              </Button>
+            </div>
           </div>
           {!ride.driverId &&
             candidates.slice(0, 5).map((c: Row) => (
