@@ -465,12 +465,13 @@ export function Catalog({ kind }: { kind: Kind }) {
       ? claimUnique(remainingSpotlight.slice(0, spotlightLimit))
       : [];
   const gridItems =
-    tab === "saved"
+    tab === "saved" || filters.sale || filters.sort
       ? filtered
       : filtered.filter((r) => !shownIds.has(r.id));
+  const hasDock = ["food", "grocery", "lifestyle"].includes(kind);
   return (
     <>
-      <section className="a-page">
+      <section className={`a-page${hasDock ? " has-dock" : ""}`}>
         {sharedBusiness && <div className="a-row between gap-3">
           <h1>{selectedMerchant?.name || sharedBusinessItem?.businessName || sharedBusinessItem?.vendorName || "Business listings"}</h1>
           <Button secondary onClick={() => selectMerchant("")}>Browse all</Button>

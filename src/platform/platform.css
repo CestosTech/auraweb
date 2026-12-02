@@ -1165,8 +1165,13 @@ button.a-card .a-text-link {
 .a-merchant-card:after {
   content: "";
   position: absolute;
-  inset: 25% 0 0;
-  background: linear-gradient(transparent, #08110de8);
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    transparent 18%,
+    rgba(8, 17, 13, 0.58) 60%,
+    rgba(8, 17, 13, 0.94) 100%
+  );
 }
 .a-merchant-copy {
   position: absolute;
@@ -1174,6 +1179,7 @@ button.a-card .a-text-link {
   inset: auto 16px 15px;
   display: grid;
   gap: 5px;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.4);
 }
 .a-merchant-copy span,
 .a-merchant-copy small { color: #e0ebe3; font-size: 12px; }
@@ -3425,9 +3431,10 @@ html[data-theme="dark"] .a-dialog .a-login-status {
     right: 8px;
   }
 }
-@media (min-width: 721px) and (max-width: 1420px) {
+@media (min-width: 721px) and (max-width: 1480px) {
+  .a-page.has-dock,
   .a-page:has(~ .a-bottom-tabs) {
-    padding-right: 104px;
+    padding-right: 128px;
   }
 }
 .a-product {
