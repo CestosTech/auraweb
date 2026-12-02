@@ -3,7 +3,7 @@ import { Bell, CheckCheck, ArrowUpRight } from "lucide-react";
 import { command } from "../utils/commandApi";
 import { useRemote, friendly } from "./hooks";
 import { usePlatform, go } from "./context";
-import { Button, Empty, Notice } from "./ui";
+import { Busy, Button, Empty, Notice } from "./ui";
 import { Row } from "./model";
 import { app, auth } from "../firebase/config";
 import {
@@ -165,14 +165,12 @@ export function NotificationPage() {
         retry={notifications.reload}
       />
       <section className="a-section">
+        {notifications.loading && !notifications.data?.notifications?.length && (
+          <Busy text="Loading updates..." />
+        )}
         {(notifications.data?.notifications || []).map((n: Row) => (
           <button
-            className="a-list-card"
-            style={{
-              width: "100%",
-              textAlign: "left",
-              borderColor: n.readAt ? "#e3eae5" : "#86c8a0",
-            }}
+            className={`a-list-card a-notif-card${n.readAt ? "" : " unread"}`}
             key={n.id}
             onClick={() => open(n)}
           >

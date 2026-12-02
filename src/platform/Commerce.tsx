@@ -138,6 +138,30 @@ export function CartSheet({
                           <div>
                             <strong>{nameOf(l.item)}</strong>
                             <p>{money(deal(l.item).price)}</p>
+                            {(l.spiceLevel ||
+                              (l.addons?.length ?? 0) > 0 ||
+                              l.notes?.trim()) && (
+                              <p className="a-cart-meta">
+                                {[
+                                  l.spiceLevel ? `Spice: ${l.spiceLevel}` : "",
+                                  l.addons?.length
+                                    ? `+ ${l.addons
+                                        .map(
+                                          (addonId) =>
+                                            (l.item.availableAddons || []).find(
+                                              (a: Row) => a.id === addonId,
+                                            )?.name || addonId,
+                                        )
+                                        .join(", ")}`
+                                    : "",
+                                  l.notes?.trim()
+                                    ? `"${l.notes.trim()}"`
+                                    : "",
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </p>
+                            )}
                           </div>
                           <div className="a-stepper">
                             <button

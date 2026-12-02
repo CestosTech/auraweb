@@ -233,6 +233,7 @@ function Shell() {
       setToast(friendly(e));
     }
   };
+  const navRef = useRef<HTMLElement>(null);
   const rawPath = url.split("?")[0],
     path =
       rawPath === "/real-estate"
@@ -304,6 +305,16 @@ function Shell() {
     },
   };
   const routeKey = parts[0] || "";
+  useEffect(() => {
+    const active = navRef.current?.querySelector<HTMLElement>("button.active");
+    if (active && typeof active.scrollIntoView === "function") {
+      active.scrollIntoView({
+        behavior: "smooth",
+        inline: "center",
+        block: "nearest",
+      });
+    }
+  }, [routeKey]);
   useProductAnalytics(routeKey, user?.uid);
   const appScope =
     routeKey === "" || routeKey === "food" || routeKey === "dine"
@@ -441,7 +452,7 @@ function Shell() {
               aura<span>Made for your everyday.</span>
             </div>
           </button>
-          <nav className="a-main-nav">
+          <nav className="a-main-nav" ref={navRef} aria-label="Main apps">
             {nav.map(([href, title]) => {
               const active =
                 href === "/"

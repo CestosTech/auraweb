@@ -369,6 +369,16 @@ export function Social({
               events ? "Events and venues" : "Community conversations"
             }
           />
+          {query && (
+            <button
+              type="button"
+              className="a-search-clear"
+              aria-label="Clear search"
+              onClick={() => setQuery("")}
+            >
+              <X size={14} />
+            </button>
+          )}
         </div>
         <button
           className="a-icon"

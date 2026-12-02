@@ -22,6 +22,7 @@ import {
   Star,
   RefreshCw,
   ChevronRight,
+  X,
 } from "lucide-react";
 import { command } from "../utils/commandApi";
 import { useAuth } from "../context/AuthContext";
@@ -559,6 +560,16 @@ export function Catalog({ kind }: { kind: Kind }) {
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                     />
+                    {query && (
+                      <button
+                        type="button"
+                        className="a-search-clear"
+                        aria-label="Clear search"
+                        onClick={() => setQuery("")}
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
                   </div>
                   <button
                     className="a-create-plus"
@@ -648,6 +659,38 @@ export function Catalog({ kind }: { kind: Kind }) {
                         {s.name}
                       </button>
                     ))}
+                  </div>
+                )}
+                {Object.values(filters).some(Boolean) && (
+                  <div className="a-active-filters" aria-label="Active filters">
+                    {Object.entries(filters)
+                      .filter(([, v]) => Boolean(v))
+                      .map(([k, v]) => (
+                        <button
+                          key={k}
+                          type="button"
+                          className="a-filter-pill"
+                          onClick={() =>
+                            setFilters((old) => {
+                              const next = { ...old };
+                              delete next[k];
+                              return next;
+                            })
+                          }
+                        >
+                          {label(k)}:{" "}
+                          {v === true ? "Yes" : String(v)}
+                          <X size={13} />
+                        </button>
+                      ))}
+                    <button
+                      type="button"
+                      className="a-text-link"
+                      style={{ fontSize: 12 }}
+                      onClick={() => setFilters({})}
+                    >
+                      Clear all
+                    </button>
                   </div>
                 )}
               </>
@@ -1194,6 +1237,16 @@ function KitchenStorefront({
                   value={query}
                   onChange={(e) => onQuery(e.target.value)}
                 />
+                {query && (
+                  <button
+                    type="button"
+                    className="a-search-clear"
+                    aria-label="Clear menu search"
+                    onClick={() => onQuery("")}
+                  >
+                    <X size={14} />
+                  </button>
+                )}
               </div>
             )}
             <button
