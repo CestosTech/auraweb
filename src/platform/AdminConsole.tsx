@@ -1,4 +1,5 @@
 import { SocialModeration } from "./Social";
+import { AdminCommandCenter } from "../components/AdminCommandCenter";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ShieldCheck,
@@ -30,6 +31,68 @@ import {
 } from "./ui";
 import { Row, label } from "./model";
 import { usePlatform } from "./context";
+
+type ProductInsights = {
+  activeUsers: number;
+  appUsage: { app: string; visits: number }[];
+  searches: { app: string; query: string; count: number }[];
+};
+
+function ProductAnalytics() {
+  const report = useRemote<ProductInsights>("/v1/admin/product-insights");
+  const [app, setApp] = useState("");
+  const usage = report.data?.appUsage ?? [];
+  const searches = report.data?.searches ?? [];
+  const visible = searches.filter((row) => !app || row.app === app);
+  const total = usage.reduce((sum, row) => sum + row.visits, 0);
+
+  if (report.loading && !report.data) return <Busy text="Loading analytics…" />;
+  return (
+    <div className="space-y-5">
+      <Notice error={report.error} retry={report.reload} />
+      {report.data && <>
+        <div className="a-metrics">
+          <div className="a-card"><small>Active users · 30 days</small><strong>{report.data.activeUsers.toLocaleString()}</strong></div>
+          <div className="a-card"><small>Total recorded visits</small><strong>{total.toLocaleString()}</strong></div>
+          <div className="a-card"><small>Most visited app</small><strong>{usage[0] ? label(usage[0].app) : "—"}</strong></div>
+        </div>
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+          <section className="a-card space-y-4">
+            <h2>App usage</h2>
+            {usage.length ? usage.map((row) => (
+              <div key={row.app} className="space-y-1">
+                <div className="flex justify-between gap-3 text-sm"><span>{label(row.app)}</span><strong>{row.visits.toLocaleString()} visits</strong></div>
+                <div className="h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+                  <div className="h-full rounded-full bg-emerald-700" style={{ width: `${total ? row.visits / total * 100 : 0}%` }} />
+                </div>
+              </div>
+            )) : <Empty title="No app visits recorded" />}
+          </section>
+          <section className="a-card space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <h2>Top searches · 31 days</h2>
+              <Select label="App" value={app} onChange={setApp} options={[
+                { value: "", label: "All apps" },
+                ...Array.from(new Set(searches.map((row) => row.app)), (value) => ({ value, label: label(value) })),
+              ]} />
+            </div>
+            {visible.length ? <div className="max-h-96 overflow-auto">
+              <table className="w-full text-left text-sm">
+                <thead><tr className="border-b border-slate-200"><th className="py-2">Search</th><th className="px-2">App</th><th className="text-right">Count</th></tr></thead>
+                <tbody>{visible.map((row) => (
+                  <tr key={`${row.app}:${row.query}`} className="border-b border-slate-100">
+                    <td className="break-all py-2">{row.query}</td><td className="px-2">{label(row.app)}</td><td className="text-right">{row.count}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div> : <Empty title="No searches recorded" />}
+          </section>
+        </div>
+      </>}
+    </div>
+  );
+}
+
 export function AdminConsole() {
   const [social, setSocial] = useState(false);
   const session = useRemote("/v1/admin/session"),
@@ -45,6 +108,7 @@ export function AdminConsole() {
     [busy, setBusy] = useState(false),
     [audit, setAudit] = useState<Row[]>([]);
   const load = async (after?: string) => {
+    if (tab !== "applications" && tab !== "audit") return;
     setBusy(true);
     setError(null);
     try {
@@ -98,23 +162,15 @@ export function AdminConsole() {
     <section className="a-page">
       <div className="a-admin-intro">
         <div>
-          <span className="a-eyebrow">PLATFORM OPERATIONS</span>
-          <h1>
-            A clearer view.
-            <br />
-            Better decisions.
-          </h1>
-          <p>
-            Review businesses, support applicants and keep a record of every
-            decision.
-          </p>
+          <h1>Admin dashboard</h1>
+          <p>Review applications, manage live orders and rider dispatch, and track app usage.</p>
         </div>
         <div className="a-admin-badge">
           <ShieldCheck size={22} />
           {label(session.data.role)}
         </div>
       </div>
-      <div className="a-metrics">
+      {tab === "applications" && <div className="a-metrics">
         {[
           [
             "Awaiting review",
@@ -139,8 +195,14 @@ export function AdminConsole() {
             <span>In loaded applications</span>
           </div>
         ))}
-      </div>
+      </div>}
       <div className="a-tabs">
+        <button className={tab === "operations" ? "active" : ""} onClick={() => setTab("operations")}>
+          Orders &amp; dispatch
+        </button>
+        <button className={tab === "analytics" ? "active" : ""} onClick={() => setTab("analytics")}>
+          Analytics
+        </button>
         <Button secondary onClick={() => setSocial(true)}>
           Events & Community
         </Button>
@@ -158,11 +220,14 @@ export function AdminConsole() {
           <History size={17} />
           Decision history
         </button>
-        <Button secondary onClick={() => load()} disabled={busy}>
+        {(tab === "applications" || tab === "audit") && <Button secondary onClick={() => load()} disabled={busy}>
           <RefreshCw size={16} />
           Refresh
-        </Button>
+        </Button>}
       </div>
+      {tab === "operations" && <AdminCommandCenter onClose={() => setTab("applications")} embedded />}
+      {tab === "analytics" && <ProductAnalytics />}
+      {(tab === "applications" || tab === "audit") && <>
       <Notice error={error} retry={() => load()} />
       {tab === "applications" ? (
         <>
@@ -272,6 +337,7 @@ export function AdminConsole() {
           Load more
         </Button>
       )}
+      </>}
       {selected && (
         <ApplicationReview
           id={selected}

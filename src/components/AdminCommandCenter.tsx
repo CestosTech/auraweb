@@ -30,7 +30,7 @@ const safeError = (error: any) => {
   return 'The action could not be completed. Refresh and try again.';
 };
 
-export const AdminCommandCenter: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+export const AdminCommandCenter: React.FC<{ onClose: () => void; embedded?: boolean }> = ({ onClose, embedded = false }) => {
   const [data, setData] = useState<Snapshot | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -68,15 +68,16 @@ export const AdminCommandCenter: React.FC<{ onClose: () => void }> = ({ onClose 
       ...(filter === 'food' ? [] : (data?.rides ?? []).map(row => ({ ...row, _kind: row.requestType === 'delivery' ? 'package' as const : 'ride' as const }))),
     ];
     const needle = query.trim().toLowerCase();
-    return rows.filter(row => !needle || [row.id, row.restaurantName, row.customerName, row.deliveryAddress, row.pickupAddress, row.destinationAddress, row.assignedDriverName, row.parcelType].some(value => String(value ?? '').toLowerCase().includes(needle)))
+    return rows.filter(row => (filter === 'all' || row._kind === filter) && (!needle || [row.id, row.restaurantName, row.customerName, row.deliveryAddress, row.pickupAddress, row.destinationAddress, row.assignedDriverName, row.parcelType].some(value => String(value ?? '').toLowerCase().includes(needle))))
       .sort((a, b) => asMillis(a.createdAt) - asMillis(b.createdAt));
   }, [data, filter, query]);
 
   const counts = useMemo(() => ({ food: data?.orders.length ?? 0, package: data?.rides.filter(r => r.requestType === 'delivery').length ?? 0, ride: data?.rides.filter(r => r.requestType !== 'delivery').length ?? 0 }), [data]);
   const updateStatus = (row: Operation, next: string) => doAction(`/v1/admin/command-center/orders/${encodeURIComponent(row.id)}/status`, { status: next, expectedVersion: row.version, reason: reasons[row.id] ?? '' }, `Order ${row.id} updated to ${statusName(next)}.`);
 
-  return <main className="min-h-screen bg-[#f4f6f5] text-slate-900">
-    <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+  const Container = embedded ? 'section' : 'main';
+  return <Container className={embedded ? 'rounded-3xl border border-slate-200 bg-white text-slate-900' : 'min-h-screen bg-[#f4f6f5] text-slate-900'}>
+    <header className={embedded ? 'border-b border-slate-200' : 'sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur'}>
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-3"><div className="rounded-xl bg-slate-900 p-2 text-white"><Activity size={19} /></div><div className="min-w-0"><h1 className="truncate text-lg font-black sm:text-xl">Manual Command Center</h1><p className="text-xs text-slate-500">Orders, rider dispatch and kitchen alerts</p></div></div>
         <div className="flex shrink-0 items-center gap-2"><span className="hidden text-xs text-slate-500 sm:inline">Refreshes every 20 seconds</span><button onClick={() => void refresh()} disabled={busy} className="rounded-xl border border-slate-200 p-2.5 hover:bg-slate-50 disabled:opacity-50" aria-label="Refresh"><RefreshCw size={17} className={busy ? 'animate-spin' : ''} /></button><button onClick={onClose} className="rounded-xl border border-slate-200 p-2.5 hover:bg-slate-50" aria-label="Close command center"><X size={17} /></button></div>
@@ -127,5 +128,5 @@ export const AdminCommandCenter: React.FC<{ onClose: () => void }> = ({ onClose 
       </section>
       <footer className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"><span>Manual actions are version-checked and written to the admin audit log.</span><span>Last refresh: {data?.refreshedAt ? new Date(data.refreshedAt).toLocaleTimeString() : '—'}</span></footer>
     </div>
-  </main>;
+  </Container>;
 };

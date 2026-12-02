@@ -15,6 +15,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { LoginModal } from "../components/LoginModal";
 import { command } from "../utils/commandApi";
+import { useProductAnalytics } from "./useProductAnalytics";
 import { auth } from "../firebase/config";
 import { Platform, go, Line } from "./context";
 import { Kind, Row, catalogs } from "./model";
@@ -300,6 +301,7 @@ function Shell() {
     },
   };
   const routeKey = parts[0] || "";
+  useProductAnalytics(routeKey, user?.uid);
   const appScope =
     routeKey === "" || routeKey === "food" || routeKey === "dine"
       ? "food"
