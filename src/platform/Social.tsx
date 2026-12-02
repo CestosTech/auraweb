@@ -43,6 +43,187 @@ const date = (n: number) =>
 const commentText = (value: string) => value.split(/(https?:\/\/[^\s]+)/g).map((part, index) => /^https?:\/\//i.test(part)
   ? <a key={index} href={part.replace(/[),.!?]+$/, "")} target="_blank" rel="noopener noreferrer" onClick={(event) => event.stopPropagation()}>{part}</a>
   : <React.Fragment key={index}>{part}</React.Fragment>);
+const stripMarkdown = (value: string) =>
+  String(value || "")
+    .replace(/\[([^\]]+)\]\(https?:\/\/[^\s)]+\)/g, "$1")
+    .replace(/^\s*#{1,6}\s+/gm, "")
+    .replace(/\*{2,}((?:(?!\*{2,})[^\n])+?)\*{2,}/g, "$1")
+    .replace(/__([^_\n]+?)__/g, "$1")
+    .replace(/\*([^\s*](?:[^*\n]*[^\s*])?)\*/g, "$1")
+    .replace(/~~([^~\n]+?)~~/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/^\s*[-*•>]\s+/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
+function renderMarkdownInline(text: string): React.ReactNode[] {
+  const nodes: React.ReactNode[] = [];
+  const token =
+    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<]+)|`([^`\n]+)`|\*{2,}((?:(?!\*{2,})[^\n])+?)\*{2,}|__([^_\n]+?)__|~~([^~\n]+?)~~|\*([^\s*](?:[^*\n]*[^\s*])?)\*/g;
+  let last = 0;
+  let key = 0;
+  for (const match of text.matchAll(token)) {
+    const start = match.index ?? 0;
+    if (start > last) {
+      nodes.push(
+        <React.Fragment key={key++}>{text.slice(last, start)}</React.Fragment>,
+      );
+    }
+    if (match[1] && match[2]) {
+      nodes.push(
+        <a
+          key={key++}
+          href={match[2]}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(event) => event.stopPropagation()}
+        >
+          {renderMarkdownInline(match[1])}
+        </a>,
+      );
+    } else if (match[3]) {
+      const cleanHref = match[3].replace(/[),.!?]+$/, "");
+      const trailing = match[3].slice(cleanHref.length);
+      nodes.push(
+        <React.Fragment key={key++}>
+          <a
+            href={cleanHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(event) => event.stopPropagation()}
+          >
+            {cleanHref}
+          </a>
+          {trailing}
+        </React.Fragment>,
+      );
+    } else if (match[4]) {
+      nodes.push(<code key={key++}>{match[4]}</code>);
+    } else if (match[5] || match[6]) {
+      const inner = (match[5] ?? match[6]).replace(/^\*+|\*+$/g, "");
+      nodes.push(<strong key={key++}>{renderMarkdownInline(inner)}</strong>);
+    } else if (match[7]) {
+      nodes.push(<del key={key++}>{renderMarkdownInline(match[7])}</del>);
+    } else if (match[8]) {
+      nodes.push(<em key={key++}>{renderMarkdownInline(match[8])}</em>);
+    }
+    last = start + match[0].length;
+  }
+  if (last < text.length) {
+    nodes.push(<React.Fragment key={key++}>{text.slice(last)}</React.Fragment>);
+  }
+  return nodes;
+}
+function MarkdownText({ text }: { text?: string | null }) {
+  const raw = String(text || "").replace(/\r\n?/g, "\n").trim();
+  if (!raw) return null;
+  const lines = raw.split("\n");
+  const blocks: React.ReactNode[] = [];
+  let i = 0;
+  let key = 0;
+  const isHorizontalRule = (line: string) =>
+    /^\s*(?:[-*_]\s*){3,}$/.test(line);
+  const isHeading = (line: string) => /^\s*(#{1,6})\s+(.+?)\s*#*$/.exec(line);
+  const isBullet = (line: string) => /^\s*(?:[-•]|\*(?!\*))\s+(.+)$/.exec(line);
+  const isOrdered = (line: string) => /^\s*\d+[.)]\s+(.+)$/.exec(line);
+  const isQuote = (line: string) => /^\s*>\s?(.*)$/.exec(line);
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) {
+      i += 1;
+      continue;
+    }
+    if (isHorizontalRule(line)) {
+      blocks.push(<hr key={key++} />);
+      i += 1;
+      continue;
+    }
+    const heading = isHeading(line);
+    if (heading) {
+      const Tag = heading[1].length <= 2 ? "h3" : "h4";
+      blocks.push(<Tag key={key++}>{renderMarkdownInline(heading[2])}</Tag>);
+      i += 1;
+      continue;
+    }
+    if (isBullet(line)) {
+      const items: string[] = [];
+      while (i < lines.length) {
+        const m = isBullet(lines[i]);
+        if (!m) break;
+        items.push(m[1]);
+        i += 1;
+      }
+      blocks.push(
+        <ul key={key++}>
+          {items.map((item, idx) => (
+            <li key={idx}>{renderMarkdownInline(item)}</li>
+          ))}
+        </ul>,
+      );
+      continue;
+    }
+    if (isOrdered(line)) {
+      const items: string[] = [];
+      while (i < lines.length) {
+        const m = isOrdered(lines[i]);
+        if (!m) break;
+        items.push(m[1]);
+        i += 1;
+      }
+      blocks.push(
+        <ol key={key++}>
+          {items.map((item, idx) => (
+            <li key={idx}>{renderMarkdownInline(item)}</li>
+          ))}
+        </ol>,
+      );
+      continue;
+    }
+    if (isQuote(line)) {
+      const quoted: string[] = [];
+      while (i < lines.length) {
+        const m = isQuote(lines[i]);
+        if (!m) break;
+        quoted.push(m[1]);
+        i += 1;
+      }
+      blocks.push(
+        <blockquote key={key++}>
+          {quoted.map((q, idx) => (
+            <React.Fragment key={idx}>
+              {idx > 0 && <br />}
+              {renderMarkdownInline(q)}
+            </React.Fragment>
+          ))}
+        </blockquote>,
+      );
+      continue;
+    }
+    const paragraph: string[] = [];
+    while (
+      i < lines.length &&
+      lines[i].trim() &&
+      !isHorizontalRule(lines[i]) &&
+      !isHeading(lines[i]) &&
+      !isBullet(lines[i]) &&
+      !isOrdered(lines[i]) &&
+      !isQuote(lines[i])
+    ) {
+      paragraph.push(lines[i]);
+      i += 1;
+    }
+    blocks.push(
+      <p key={key++}>
+        {paragraph.map((pLine, idx) => (
+          <React.Fragment key={idx}>
+            {idx > 0 && <br />}
+            {renderMarkdownInline(pLine)}
+          </React.Fragment>
+        ))}
+      </p>,
+    );
+  }
+  return <div className="a-markdown">{blocks}</div>;
+}
 export function Social({
   events = true,
   id,
@@ -354,7 +535,7 @@ function SocialDetail({ events, id }: { events: boolean; id: string }) {
       ? {
           title: r.title,
           description:
-            r.description ||
+            stripMarkdown(r.description) ||
             `${r.title}${r.organizerName ? ` by ${r.organizerName}` : ""} on Aura Liberia.`,
           image: imageOf(r) || undefined,
           url: `${location.origin}/${events ? "events" : "community"}/${encodeURIComponent(id)}`,
@@ -466,7 +647,7 @@ function SocialDetail({ events, id }: { events: boolean; id: string }) {
           )}
         </div>
       )}
-      <p style={{ whiteSpace: "pre-wrap" }}>{r.description}</p>
+      <MarkdownText text={r.description} />
       {r.status !== "approved" && (
         <p className="a-warning">
           {label(r.status)} {r.reviewReason}
@@ -1341,7 +1522,7 @@ export function SocialModeration({ onClose, initialTab = "events" }: { onClose: 
         >
           <Gallery item={selected} />
           <h2>{selected.title}</h2>
-          <p>{selected.description}</p>
+          <MarkdownText text={selected.description} />
           {tab === "events" && (
             <>
               <p>

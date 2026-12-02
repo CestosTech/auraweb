@@ -13,6 +13,7 @@ import {
   MessageCircle,
   Table2,
   RefreshCw,
+  ChevronDown,
 } from "lucide-react";
 import { command } from "../utils/commandApi";
 import { usePlatform, go } from "./context";
@@ -411,6 +412,15 @@ function CommerceWorkspace({
           </span>
         </div>
         <div className="a-row" style={{ flexWrap: "wrap" }}>
+          {data?.canManage && !data.profileRequired && (
+            <Button
+              secondary={data.restaurant?.isOpen}
+              disabled={busy}
+              onClick={toggleOpen}
+            >
+              {data.restaurant?.isOpen ? "Pause orders" : "Open for orders"}
+            </Button>
+          )}
           {data?.restaurant?.published === true && <BusinessShareButton kind={association.kind} id={id} />}
           <Button
             secondary
@@ -454,6 +464,21 @@ function CommerceWorkspace({
                 </Button>
               </div>
             )}
+            {!data.profileRequired && data.restaurant?.isOpen === false && (
+              <div className="a-warning a-row between" style={{ flexWrap: "wrap", marginBottom: 16 }}>
+                <div>
+                  <strong>Your {grocery ? "shop" : "kitchen"} is currently set to Closed.</strong>
+                  <p style={{ margin: "4px 0 0" }}>
+                    Customers see you as closed until you open for orders, even during your listed business hours.
+                  </p>
+                </div>
+                {data.canManage && (
+                  <Button disabled={busy} onClick={toggleOpen}>
+                    Open for orders
+                  </Button>
+                )}
+              </div>
+            )}
             <div className="a-tabs">
               {["orders", "menu", "riders", "team"].map((v) => (
                 <button
@@ -464,11 +489,6 @@ function CommerceWorkspace({
                   {v === "menu" ? (grocery ? "Products" : "Menu") : label(v)}
                 </button>
               ))}
-              {data.canManage && (
-                <Button secondary disabled={busy} onClick={toggleOpen}>
-                  {data.restaurant.isOpen ? "Pause orders" : "Open for orders"}
-                </Button>
-              )}
             </div>
             {tab === "orders" && (
               <>
@@ -1191,22 +1211,37 @@ function HoursSelect({ label, value, onChange }: { label: string; value: string;
   const slots = Array.from({ length: 48 }, (_, index) =>
     `${String(Math.floor(index / 2)).padStart(2, "0")}:${index % 2 ? "30" : "00"}`);
   const times = [...new Set([...slots, ...(/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) ? [value] : [])])].sort();
-  return <Field label={label}>
-    <select className="a-select" value={value} onChange={(event) => onChange(event.target.value)}>
-      <option value="">Choose a time</option>
-      {["AM", "PM"].map((period) => <optgroup key={period} label={period}>
-        {times.filter((time) => (Number(time.slice(0, 2)) < 12) === (period === "AM")).map((time) =>
-          <option value={time} key={time}>{Number(time.slice(0, 2)) % 12 || 12}:{time.slice(3)} {period}</option>
-        )}
-      </optgroup>)}
-    </select>
-  </Field>;
+  const formatTime = (time: string) => {
+    const hour = Number(time.slice(0, 2));
+    return `${hour % 12 || 12}:${time.slice(3)} ${hour < 12 ? "AM" : "PM"}`;
+  };
+  return (
+    <Select
+      label={label}
+      value={value}
+      onChange={onChange}
+      options={[
+        { value: "", label: "Choose a time" },
+        ...times.map((time) => ({ value: time, label: formatTime(time) })),
+      ]}
+    />
+  );
 }
 
 function NeighborhoodPicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState("");
   const selected = value.split(",").map((entry) => entry.trim()).filter(Boolean);
   const contains = (name: string) => selected.some((entry) => entry.toLowerCase() === name.toLowerCase());
+  const toggle = (name: string) => {
+    if (contains(name)) {
+      onChange(selected.filter((entry) => entry.toLowerCase() !== name.toLowerCase()).join(", "));
+      return;
+    }
+    if ([...selected, name].join(", ").length <= 500) {
+      onChange([...selected, name].join(", "));
+    }
+  };
   const remove = (name: string) => onChange(selected.filter((entry) => entry.toLowerCase() !== name.toLowerCase()).join(", "));
   const customName = custom.trim();
   const canAdd = !!customName && !customName.includes(",") && !contains(customName) &&
@@ -1216,28 +1251,88 @@ function NeighborhoodPicker({ value, onChange }: { value: string; onChange: (val
     onChange([...selected, customName].join(", "));
     setCustom("");
   };
-  return <section className="a-card">
-    <h3>Neighborhoods</h3>
-    <details>
-      <summary>Choose neighborhoods</summary>
-      {neighborhoodOptions.map((name) => <label key={name} className="flex items-center gap-2 py-1">
-        <input type="checkbox" checked={contains(name)} disabled={!contains(name) && [...selected, name].join(", ").length > 500}
-          onChange={(event) => event.target.checked ? onChange([...selected, name].join(", ")) : remove(name)} />
-        {name}
-      </label>)}
-      <div className="flex flex-wrap items-end gap-2">
-        <Field label="Custom neighborhood">
-          <input value={custom} maxLength={100} onChange={(event) => setCustom(event.target.value)} onKeyDown={(event) => {
-            if (event.key === "Enter") { event.preventDefault(); addCustom(); }
-          }} />
-        </Field>
-        <Button secondary disabled={!canAdd} onClick={addCustom}>Add</Button>
-      </div>
-    </details>
-    <div className="a-chips">
-      {selected.map((name, index) => <button key={`${name}:${index}`} type="button" onClick={() => remove(name)} aria-label={`Remove ${name}`}>{name} ×</button>)}
-    </div>
-  </section>;
+  return (
+    <section className="a-card">
+      <h3>Neighborhoods</h3>
+      <Field label="Service neighborhoods">
+        <button
+          type="button"
+          className="a-select"
+          onClick={() => setOpen(true)}
+        >
+          <span>
+            {selected.length
+              ? `${selected.length} ${selected.length === 1 ? "neighborhood" : "neighborhoods"} selected`
+              : "Choose neighborhoods"}
+          </span>
+          <ChevronDown size={18} />
+        </button>
+      </Field>
+      {selected.length > 0 && (
+        <div className="a-chips a-chips-wrap">
+          {selected.map((name, index) => (
+            <button
+              key={`${name}:${index}`}
+              type="button"
+              onClick={() => remove(name)}
+              aria-label={`Remove ${name}`}
+            >
+              {name} ×
+            </button>
+          ))}
+        </div>
+      )}
+      {open && (
+        <Dialog title="Choose neighborhoods" onClose={() => setOpen(false)}>
+          <div style={{ display: "grid", gap: 6 }}>
+            {neighborhoodOptions.map((name) => {
+              const active = contains(name);
+              const disabled = !active && [...selected, name].join(", ").length > 500;
+              return (
+                <button
+                  type="button"
+                  key={name}
+                  disabled={disabled}
+                  className={`a-option ${active ? "selected" : ""}`}
+                  onClick={() => toggle(name)}
+                >
+                  <span>{name}</span>
+                  {active && <span>✓</span>}
+                </button>
+              );
+            })}
+          </div>
+          <div className="a-row" style={{ alignItems: "flex-end", marginTop: 14 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <Field label="Add custom neighborhood">
+                <input
+                  value={custom}
+                  maxLength={100}
+                  placeholder="e.g. Old Road"
+                  onChange={(event) => setCustom(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      addCustom();
+                    }
+                  }}
+                />
+              </Field>
+            </div>
+            <Button
+              type="button"
+              secondary
+              disabled={!canAdd}
+              onClick={addCustom}
+              style={{ marginBottom: 14 }}
+            >
+              Add
+            </Button>
+          </div>
+        </Dialog>
+      )}
+    </section>
+  );
 }
 
 function BusinessProfile({
@@ -1533,8 +1628,8 @@ function BusinessProfile({
           ))}
           </div>
           <fieldset>
-            <legend>Opening days</legend>
-            <div className="a-chips">
+            <legend style={{ fontSize: 12, color: "var(--muted)", marginBottom: 4 }}>Opening days</legend>
+            <div className="a-chips a-chips-wrap">
               {weekdays.map((day) => {
                 const selected: string[] = Array.isArray(data.openDays) ? data.openDays : [];
                 const active = selected.includes(day);
@@ -1545,14 +1640,16 @@ function BusinessProfile({
               })}
             </div>
           </fieldset>
-          <Field label="Open on holidays">
-            <select className="a-select" value={data.openOnHolidays == null ? "" : data.openOnHolidays ? "yes" : "no"}
-              onChange={(event) => patch({ openOnHolidays: event.target.value ? event.target.value === "yes" : null })}>
-              <option value="">Not specified</option>
-              <option value="yes">Yes</option>
-              <option value="no">No</option>
-            </select>
-          </Field>
+          <Select
+            label="Open on holidays"
+            value={data.openOnHolidays == null ? "" : data.openOnHolidays ? "yes" : "no"}
+            onChange={(value) => patch({ openOnHolidays: value ? value === "yes" : null })}
+            options={[
+              { value: "", label: "Not specified" },
+              { value: "yes", label: "Yes" },
+              { value: "no", label: "No" },
+            ]}
+          />
         </section>
       )}
       <Notice error={error} />

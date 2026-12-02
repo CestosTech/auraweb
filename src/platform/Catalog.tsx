@@ -397,23 +397,21 @@ export function Catalog({ kind }: { kind: Kind }) {
     });
   const bf = filtered.filter((i) => deal(i).blackFriday),
     sales = filtered.filter((i) => deal(i).active && !deal(i).blackFriday);
-  const spotlight = [...filtered]
-    .sort((a, b) => {
-      const af = featuredItemIds.indexOf(a.id),
-        bf = featuredItemIds.indexOf(b.id);
-      if (af >= 0 || bf >= 0)
-        return (
-          (af < 0 ? Number.MAX_SAFE_INTEGER : af) -
-          (bf < 0 ? Number.MAX_SAFE_INTEGER : bf)
-        );
+  const spotlightPool = [...filtered].sort((a, b) => {
+    const af = featuredItemIds.indexOf(a.id),
+      bf = featuredItemIds.indexOf(b.id);
+    if (af >= 0 || bf >= 0)
       return (
-        Number(b.isPopular || b.isChefSpecial || 0) * 3 +
-        Number(b.rating || 0) -
-        Number(a.isPopular || a.isChefSpecial || 0) * 3 -
-        Number(a.rating || 0)
+        (af < 0 ? Number.MAX_SAFE_INTEGER : af) -
+        (bf < 0 ? Number.MAX_SAFE_INTEGER : bf)
       );
-    })
-    .slice(0, 10);
+    return (
+      Number(b.isPopular || b.isChefSpecial || 0) * 3 +
+      Number(b.rating || 0) -
+      Number(a.isPopular || a.isChefSpecial || 0) * 3 -
+      Number(a.rating || 0)
+    );
+  });
   const count = cart
     .filter((l) => l.kind === kind)
     .reduce((n, l) => n + l.quantity, 0);
@@ -460,6 +458,28 @@ export function Catalog({ kind }: { kind: Kind }) {
     featuredItemIds.length > 0
       ? filtered.filter((i) => featuredItemIds.includes(i.id))
       : [];
+  // Ensure each item renders in at most one section on the main catalog page:
+  // deals claim items first so sale items never repeat in spotlight or the grid.
+  const shownIds = new Set<string>();
+  const claimUnique = (list: Row[]) =>
+    list.filter((r) => {
+      if (shownIds.has(r.id)) return false;
+      shownIds.add(r.id);
+      return true;
+    });
+  const bfRow = tab === "shopping" ? claimUnique(bf) : [];
+  const salesRow = tab === "shopping" ? claimUnique(sales) : [];
+  const familiarRow = tab === "shopping" ? claimUnique(familiarItems) : [];
+  const remainingSpotlight = spotlightPool.filter((r) => !shownIds.has(r.id));
+  const spotlightLimit = Math.min(10, Math.max(0, remainingSpotlight.length - 4));
+  const spotlightRow =
+    tab === "shopping" && !bfRow.length && spotlightLimit > 0
+      ? claimUnique(remainingSpotlight.slice(0, spotlightLimit))
+      : [];
+  const gridItems =
+    tab === "saved"
+      ? filtered
+      : filtered.filter((r) => !shownIds.has(r.id));
   return (
     <>
       <section className="a-page">
@@ -519,35 +539,28 @@ export function Catalog({ kind }: { kind: Kind }) {
         ) : (
           <>
             {tab === "shopping" &&
-              familiarItems.length > 0 &&
+              familiarRow.length > 0 &&
               row(
-                familiarItems,
+                familiarRow,
                 "Your kind of meal",
                 "INSPIRED BY YOUR PAST PICKS",
               )}
             {tab === "shopping" &&
-              spotlight.length > 0 &&
+              bfRow.length > 0 &&
+              row(bfRow, "Black Friday finds", "LIMITED-TIME PRICES")}
+            {tab === "shopping" &&
+              !bfRow.length &&
+              spotlightRow.length > 0 &&
               row(
-                bf.length ? bf : spotlight,
-                bf.length
-                  ? "Black Friday finds"
-                  : kind === "food"
-                    ? "Popular dishes"
-                    : "In the spotlight",
-                bf.length
-                  ? "LIMITED-TIME PRICES"
-                  : kind === "food"
-                    ? "FROM LOCAL KITCHENS"
-                    : "SOMETHING WORTH A LOOK",
+                spotlightRow,
+                kind === "food" ? "Popular dishes" : "In the spotlight",
+                kind === "food"
+                  ? "FROM LOCAL KITCHENS"
+                  : "SOMETHING WORTH A LOOK",
               )}
             {tab === "shopping" &&
-              bf.length > 0 &&
-              sales.length > 0 &&
-              row(sales, "On sale today", "A LITTLE MORE VALUE")}
-            {tab === "shopping" &&
-              !bf.length &&
-              sales.length > 0 &&
-              row(sales, "On sale today", "A LITTLE MORE VALUE")}
+              salesRow.length > 0 &&
+              row(salesRow, "On sale today", "A LITTLE MORE VALUE")}
             {tab !== "saved" && (
               <>
                 <div className="a-catalog-top">
@@ -671,13 +684,15 @@ export function Catalog({ kind }: { kind: Kind }) {
               </div>
             ) : (
               <>
-                <div className="a-section-heading">
-                  <h2>
-                    {tab === "saved"
-                      ? `${filtered.length} saved`
-                      : `${filtered.length} finds for you`}
-                  </h2>
-                </div>
+                {(tab === "saved" || gridItems.length > 0) && (
+                  <div className="a-section-heading">
+                    <h2>
+                      {tab === "saved"
+                        ? `${filtered.length} saved`
+                        : `${gridItems.length} finds for you`}
+                    </h2>
+                  </div>
+                )}
                 {!filtered.length && (
                   <Empty
                     title={
@@ -706,17 +721,19 @@ export function Catalog({ kind }: { kind: Kind }) {
                     </Button>
                   </Empty>
                 )}
-                <div className="a-grid">
-                  {(tab === "saved" ? filtered : filtered.slice(0, 12)).map((r) => (
-                    <ProductCard
-                      key={r.id}
-                      item={r}
-                      kind={kind}
-                      hideFavorite={kind === "food"}
-                      onOpen={() => setDetail(r)}
-                    />
-                  ))}
-                </div>
+                {gridItems.length > 0 && (
+                  <div className="a-grid">
+                    {(tab === "saved" ? gridItems : gridItems.slice(0, 12)).map((r) => (
+                      <ProductCard
+                        key={r.id}
+                        item={r}
+                        kind={kind}
+                        hideFavorite={kind === "food"}
+                        onOpen={() => setDetail(r)}
+                      />
+                    ))}
+                  </div>
+                )}
                 {tab !== "saved" &&
                   kind === "food" &&
                   !merchant &&
@@ -746,11 +763,11 @@ export function Catalog({ kind }: { kind: Kind }) {
                       </div>
                     </section>
                   )}
-                {tab !== "saved" && filtered.length > 12 && (
+                {tab !== "saved" && gridItems.length > 12 && (
                   <section className="a-section">
                     <h2>More to explore</h2>
                     <div className="a-grid">
-                      {filtered.slice(12).map((r) => (
+                      {gridItems.slice(12).map((r) => (
                         <ProductCard
                           key={r.id}
                           item={r}
@@ -934,7 +951,41 @@ function KitchenStorefront({
   const coverImage = String(kitchen.heroImage || "").trim();
   const logoImage = String(kitchen.logoImage || "").trim();
   const isLogoOnlyBanner = !coverImage && Boolean(logoImage);
-  const isClosed = kitchen.isOpen === false;
+  const isWithinSchedule = () => {
+    const parseMinutes = (value: unknown) => {
+      const m = /^(\d{1,2}):([0-5]\d)$/.exec(String(value ?? "").trim());
+      if (!m || Number(m[1]) > 23) return null;
+      return Number(m[1]) * 60 + Number(m[2]);
+    };
+    const openMin = parseMinutes(kitchen.openingTime);
+    const closeMin = parseMinutes(kitchen.closingTime);
+    const openDays: string[] = Array.isArray(kitchen.openDays) ? kitchen.openDays : [];
+    if (openMin == null && closeMin == null && !openDays.length) return true;
+    try {
+      const now = new Date();
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Africa/Monrovia",
+        weekday: "long",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      }).formatToParts(now);
+      const day = parts.find((p) => p.type === "weekday")?.value || "";
+      const hour = Number(parts.find((p) => p.type === "hour")?.value || 0);
+      const minute = Number(parts.find((p) => p.type === "minute")?.value || 0);
+      if (openDays.length && day && !openDays.some((d) => d.toLowerCase() === day.toLowerCase())) {
+        return false;
+      }
+      if (openMin != null && closeMin != null && openMin !== closeMin) {
+        const current = hour * 60 + minute;
+        return openMin < closeMin
+          ? current >= openMin && current < closeMin
+          : current >= openMin || current < closeMin;
+      }
+    } catch {}
+    return true;
+  };
+  const isClosed = kitchen.isOpen === false || !isWithinSchedule();
   const rating = Number(kitchen.rating || 0);
   const reviewsCount = Number(kitchen.reviewsCount ?? kitchen.reviewCount ?? 0);
   const locationText = [kitchen.neighborhood, kitchen.address]
@@ -977,6 +1028,24 @@ function KitchenStorefront({
     }
   };
   const hasContactMeta = Boolean(locationText || kitchen.phone || hoursText);
+  const kitchenShownIds = new Set<string>();
+  const claimKitchen = (list: Row[]) =>
+    list.filter((r) => {
+      if (kitchenShownIds.has(r.id)) return false;
+      kitchenShownIds.add(r.id);
+      return true;
+    });
+  const showKitchenHighlights = !query && !category;
+  const kitchenSalesRow = showKitchenHighlights
+    ? claimKitchen(items.filter((i) => deal(i).active))
+    : [];
+  const kitchenFamiliarRow = showKitchenHighlights
+    ? claimKitchen(familiarItems.filter((f) => items.some((i) => i.id === f.id)))
+    : [];
+  const kitchenFeaturedRow = showKitchenHighlights
+    ? claimKitchen(featuredItems)
+    : [];
+  const kitchenMenuGridItems = items.filter((r) => !kitchenShownIds.has(r.id));
   return (
     <div className="a-kitchen-view">
       <article className="a-kitchen-card">
@@ -1175,7 +1244,38 @@ function KitchenStorefront({
 
         <Notice error={error} retry={onRefresh} />
 
-        {!query && !category && familiarItems.length > 0 && (
+        {kitchenSalesRow.length > 0 && (
+          <section className="a-section">
+            <div className="a-section-heading">
+              <div>
+                <span className="a-eyebrow">A LITTLE MORE VALUE</span>
+                <h2>On sale today</h2>
+              </div>
+            </div>
+            <div className="a-feature-row">
+              {kitchenSalesRow.map((r) => (
+                <button
+                  type="button"
+                  key={r.id}
+                  className="a-feature"
+                  onClick={() => onOpenItem(r)}
+                >
+                  <Photo src={imageOf(r)} alt={nameOf(r)} />
+                  <div>
+                    <small>{`SAVE ${money(deal(r).saving)}`}</small>
+                    <h3>{nameOf(r)}</h3>
+                    <strong>
+                      {money(deal(r).price)}
+                      {period(r)}
+                    </strong>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {kitchenFamiliarRow.length > 0 && (
           <section className="a-section">
             <div className="a-section-heading">
               <div>
@@ -1184,7 +1284,7 @@ function KitchenStorefront({
               </div>
             </div>
             <div className="a-feature-row">
-              {familiarItems.map((r) => (
+              {kitchenFamiliarRow.map((r) => (
                 <button
                   type="button"
                   key={r.id}
@@ -1210,7 +1310,7 @@ function KitchenStorefront({
           </section>
         )}
 
-        {!query && !category && featuredItems.length > 0 && (
+        {kitchenFeaturedRow.length > 0 && (
           <section className="a-section">
             <div className="a-section-heading">
               <div>
@@ -1219,7 +1319,7 @@ function KitchenStorefront({
               </div>
             </div>
             <div className="a-feature-row">
-              {featuredItems.map((r) => (
+              {kitchenFeaturedRow.map((r) => (
                 <button
                   type="button"
                   key={r.id}
@@ -1265,9 +1365,9 @@ function KitchenStorefront({
               Reset filters
             </Button>
           </Empty>
-        ) : (
+        ) : kitchenMenuGridItems.length > 0 ? (
           <div className="a-grid">
-            {items.map((r) => (
+            {kitchenMenuGridItems.map((r) => (
               <ProductCard
                 key={r.id}
                 item={r}
@@ -1277,7 +1377,7 @@ function KitchenStorefront({
               />
             ))}
           </div>
-        )}
+        ) : null}
       </section>
     </div>
   );
