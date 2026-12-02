@@ -174,10 +174,10 @@ export function Inbox({ initialId }: { initialId?: string }) {
     </section>
   );
 }
-export function SupportAdminInbox() {
+export function SupportAdminInbox({ initialId = "" }: { initialId?: string }) {
   const { user } = useAuth(),
     support = useRemote('/v1/admin/support/conversations', undefined, 5000),
-    [id, setId] = useState('');
+    [id, setId] = useState(/^[A-Za-z0-9_-]{1,128}$/.test(initialId) ? initialId : '');
   const rows = (support.data?.conversations || []) as Row[];
   return (
     <section className="a-page">

@@ -19,6 +19,27 @@ const appByRoute: Record<string, string> = {
 export function useProductAnalytics(route: string, uid?: string) {
   const app = appByRoute[route];
   useEffect(() => {
+    const reportInstall = () => {
+      try {
+        if (localStorage.getItem("aura_install_reported") === "1") return;
+        const installationId = localStorage.getItem("aura_installation_id") || crypto.randomUUID();
+        localStorage.setItem("aura_installation_id", installationId);
+        void command("/v1/analytics/installs", { installationId }, undefined, false)
+          .then(() => localStorage.setItem("aura_install_reported", "1"))
+          .catch(() => {});
+      } catch {
+        // Storage can be disabled. Leave the install uncounted in that browser.
+      }
+    };
+    if (window.matchMedia?.("(display-mode: standalone)").matches ||
+        (navigator as Navigator & { standalone?: boolean }).standalone === true) {
+      reportInstall();
+    }
+    window.addEventListener("appinstalled", reportInstall);
+    return () => window.removeEventListener("appinstalled", reportInstall);
+  }, []);
+
+  useEffect(() => {
     if (uid && app) void command("/v1/analytics/usage", { app }).catch(() => {});
   }, [app, uid]);
 

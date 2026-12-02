@@ -403,26 +403,31 @@ export function LocationDialog({
             </button>
           ))}
       <p style={{ fontSize: 10, textAlign: "right" }}>Powered by Google</p>
-      <SmallMap
-        markers={pin ? [{ id: "pin", name: address, coords: pin }] : []}
-        onPin={(p) => {
-          manual.current = true;
-          custom.current = true;
-          setPin(p);
-        }}
-        height={270}
-      />
-      <Button
-        secondary
-        disabled={locating}
-        onClick={() => {
-          manual.current = false;
-          locate();
-        }}
-      >
-        <LocateFixed size={17} />
-        {locating ? "Finding your location..." : "Use my current location"}
-      </Button>
+      <div className="mb-4 grid min-w-0 gap-3">
+        <SmallMap
+          markers={pin ? [{ id: "pin", name: address, coords: pin }] : []}
+          onPin={(p) => {
+            manual.current = true;
+            custom.current = true;
+            setPin(p);
+          }}
+          height={270}
+        />
+        <div className="flex sm:justify-end">
+          <Button
+            secondary
+            style={{ maxWidth: "100%", whiteSpace: "normal" }}
+            disabled={locating}
+            onClick={() => {
+              manual.current = false;
+              locate();
+            }}
+          >
+            <LocateFixed size={17} className="shrink-0" />
+            {locating ? "Finding your location..." : "Use my current location"}
+          </Button>
+        </div>
+      </div>
       <Field
         label="Address or landmark"
         hint="Not listed on Google? Name your map pin and save it for next time."

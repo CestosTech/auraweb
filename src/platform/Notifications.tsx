@@ -115,7 +115,12 @@ export function NotificationPage() {
       notifications.reload();
       window.dispatchEvent(new Event("aura-notifications"));
       const d = n.data || {};
-      if (d.socialId)
+      if (["applications", "events", "community", "operations", "support"].includes(d.adminSection)) {
+        const id = d.applicationId || d.socialId || d.orderId || d.conversationId;
+        const query = new URLSearchParams({ section: d.adminSection });
+        if (typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id)) query.set("id", id);
+        go("/admin?" + query);
+      } else if (d.socialId)
         go(
           "/" +
             (d.socialKind === "event" ? "events" : "community") +

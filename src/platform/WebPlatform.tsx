@@ -51,9 +51,9 @@ const nav = [
   ["/community", "Community"],
   ["/", "Food"],
   ["/groceries", "Groceries"],
+  ["/lifestyle", "Shopping"],
   ["/homes", "Homes"],
   ["/motors", "Motors"],
-  ["/lifestyle", "Shopping"],
   ["/services", "Services"],
 ];
 export default function WebPlatform() {
@@ -157,8 +157,11 @@ function Shell() {
       if (
         event.data?.type === "AURA_PUSH" &&
         event.data.recipientUid === userRef.current?.uid
-      )
+      ) {
         refresh();
+        if (event.data.adminAttention === true && event.data.title)
+          setToast(String(event.data.title));
+      }
     };
     window.addEventListener("aura-notifications", refresh);
     navigator.serviceWorker?.addEventListener("message", push);

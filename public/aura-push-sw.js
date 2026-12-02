@@ -15,9 +15,12 @@ self.addEventListener("push", (event) => {
         type: "window",
         includeUncontrolled: true,
       });
+      const adminAttention = payload.data?.eventType === "admin.attention";
       for (const client of windows)
-        client.postMessage({ type: "AURA_PUSH", recipientUid: uid });
-      if (windows.some((client) => client.visibilityState === "visible"))
+        client.postMessage({ type: "AURA_PUSH", recipientUid: uid,
+          ...(adminAttention ? { adminAttention: true, title: payload.notification?.title } : {}),
+        });
+      if (!adminAttention && windows.some((client) => client.visibilityState === "visible"))
         return;
       await self.registration.showNotification(
         payload.notification?.title || "Aura update",
@@ -39,7 +42,12 @@ self.addEventListener("notificationclick", (event) => {
         valid = (v) =>
           typeof v === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(v);
       let path = "/notifications";
-      if (valid(d.socialId))
+      if (["applications", "events", "community", "operations", "support"].includes(d.adminSection)) {
+        const id = d.applicationId || d.socialId || d.orderId || d.conversationId;
+        const query = new URLSearchParams({ section: d.adminSection });
+        if (valid(id)) query.set("id", id);
+        path = "/admin?" + query;
+      } else if (valid(d.socialId))
         path =
           "/" +
           (d.socialKind === "event" ? "events" : "community") +

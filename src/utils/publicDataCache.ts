@@ -1,13 +1,20 @@
+import { apiBase } from "./commandApi";
 type PublicRecord<T = unknown> = { key: string; savedAt: number; value: T };
-const DB_NAME = "aura-public-content-v1";
+const DB_NAME = "aura-public-content-v2";
 const STORE = "responses";
 const FRESH_FOR_MS = 6 * 60 * 60 * 1000;
 const KEEP_FOR_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_RECORDS = 80;
+if (typeof indexedDB !== "undefined") {
+  try {
+    indexedDB.deleteDatabase("aura-public-content-v1");
+  } catch { /* Ignore if older cache database cannot be removed. */ }
+}
 
 function isPublicFeed(path: string, body: unknown, authenticated: boolean) {
   if (authenticated || body !== undefined || typeof indexedDB === "undefined") return false;
   const route = path.split("?")[0];
+  if (route === "/v1/catalog/menu" || route === "/v1/catalog/restaurants") return false;
   return /^\/v1\/(?:services(?:\/|$)|events(?:\/|$)|community(?:\/|$)|catalog\/)/.test(route)
     && !/(?:\/me|\/profile|\/media|\/receipt|\/chat)(?:\/|$)/i.test(route);
 }
@@ -37,7 +44,12 @@ function transact<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => 
 
 export const publicDataCache = {
   key(path: string, body: unknown, authenticated: boolean) {
-    return isPublicFeed(path, body, authenticated) ? path : null;
+    if (!isPublicFeed(path, body, authenticated)) return null;
+    try {
+      return `${apiBase()}|${path}`;
+    } catch {
+      return path;
+    }
   },
   async read<T>(key: string): Promise<{ value: T; fresh: boolean } | null> {
     try {

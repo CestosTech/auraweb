@@ -33,6 +33,27 @@ import { MediaEditor, DateTimeField } from "./EditorFields";
 import { LocationDialog } from "./Location";
 import { OrderDetail } from "./Commerce";
 import { TablesEditor } from "./Tables";
+import { businessShareUrl } from "./share";
+
+function BusinessShareButton({ kind, id }: { kind: string; id: string }) {
+  const { toast } = usePlatform();
+  const [open, setOpen] = useState(false);
+  const url = businessShareUrl(kind, id);
+  return <>
+    <Button secondary onClick={() => setOpen(true)}>Share business link</Button>
+    {open && <Dialog title="Share business link" onClose={() => setOpen(false)}>
+      <Field label="Public link"><input readOnly value={url} onFocus={(event) => event.target.select()} /></Field>
+      <Button onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(url);
+          toast("Business link copied.");
+        } catch {
+          toast("Select the public link to copy it.");
+        }
+      }}>Copy link</Button>
+    </Dialog>}
+  </>;
+}
 const kinds = [
   ["restaurant", "Restaurant / kitchen"],
   ["supermarket", "Supermarket"],
@@ -42,6 +63,40 @@ const kinds = [
   ["driver", "Delivery rider"],
   ["rides", "Ride operator"],
 ];
+function BusinessLogo({
+  src,
+  alt,
+  className = "a-workspace-logo",
+  fallback,
+}: {
+  src?: string;
+  alt: string;
+  className?: string;
+  fallback?: React.ReactNode;
+}) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+  if (!src || failed) return <>{fallback || null}</>;
+  return (
+    <img
+      src={src}
+      alt={alt}
+      className={className}
+      loading="lazy"
+      decoding="async"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+const workspaceLogo = (commerce: boolean, ...sources: (Row | undefined | null)[]) => {
+  for (const s of sources) {
+    const url = commerce
+      ? s?.logoImage || s?.logoUrl || s?.logo
+      : s?.logoImage || s?.logoUrl || s?.logo || s?.heroImage || s?.businessImage;
+    if (typeof url === "string" && url.trim()) return url.trim();
+  }
+  return "";
+};
 export function BusinessCenter({
   initialId,
   initialKind,
@@ -175,27 +230,44 @@ export function BusinessCenter({
         <Busy />
       ) : links.length ? (
         <div className="a-grid">
-          {links.map((a: Row) => (
-            <button
-              className="a-card"
-              style={{ textAlign: "left" }}
-              key={a.id}
-              onClick={() => setSelected(a)}
-            >
-              <Store size={28} color="#079352" />
-              <h3>{a.name}</h3>
-              <p>{kinds.find((k) => k[0] === a.kind)?.[1] || label(a.kind)}</p>
-              <span className={`a-status ${a.businessStatus || a.status}`}>
-                {label(a.businessStatus || a.status)}
-              </span>
-              <span
-                className="a-text-link"
-                style={{ display: "flex", marginTop: 22 }}
+          {links.map((a: Row) => {
+            const cardLogo = workspaceLogo(
+              ["restaurant", "supermarket"].includes(a.kind),
+              a,
+            );
+            return (
+              <button
+                className="a-card"
+                style={{ textAlign: "left" }}
+                key={a.id}
+                onClick={() => setSelected(a)}
               >
-                Open workspace <ArrowRight size={16} />
-              </span>
-            </button>
-          ))}
+                <div className="a-workspace-card-head">
+                  <BusinessLogo
+                    src={cardLogo}
+                    alt={`${a.name} logo`}
+                    className="a-workspace-card-logo"
+                    fallback={
+                      <span className="a-workspace-card-icon" aria-hidden="true">
+                        <Store size={20} />
+                      </span>
+                    }
+                  />
+                  <h3>{a.name}</h3>
+                </div>
+                <p>{kinds.find((k) => k[0] === a.kind)?.[1] || label(a.kind)}</p>
+                <span className={`a-status ${a.businessStatus || a.status}`}>
+                  {label(a.businessStatus || a.status)}
+                </span>
+                <span
+                  className="a-text-link"
+                  style={{ display: "flex", marginTop: 22 }}
+                >
+                  Open workspace <ArrowRight size={16} />
+                </span>
+              </button>
+            );
+          })}
         </div>
       ) : (
         <Empty title="Your next chapter starts here">
@@ -219,7 +291,7 @@ export function BusinessCenter({
             }}
             options={kinds.map(([value, label]) => ({ value, label }))}
           />
-          <Field label="Business or rider name">
+          <Field label={kind === "driver" ? "Delivery rider name" : kind === "rides" ? "Ride operator name" : "Business name"}>
             <input
               maxLength={100}
               value={name}
@@ -323,7 +395,13 @@ function CommerceWorkspace({
           <span className="a-eyebrow">
             {grocery ? "YOUR GROCERY SHOP" : "YOUR KITCHEN"}
           </span>
-          <h1>{data?.restaurant?.name || association.name}</h1>
+          <div className="a-workspace-title">
+            <BusinessLogo
+              src={workspaceLogo(true, data?.restaurant, association)}
+              alt={`${data?.restaurant?.name || association.name} logo`}
+            />
+            <h1>{data?.restaurant?.name || association.name}</h1>
+          </div>
           <span
             className={`a-status ${data?.businessStatus || association.businessStatus}`}
           >
@@ -333,6 +411,7 @@ function CommerceWorkspace({
           </span>
         </div>
         <div className="a-row" style={{ flexWrap: "wrap" }}>
+          {data?.restaurant?.published === true && <BusinessShareButton kind={association.kind} id={id} />}
           <Button
             secondary
             disabled={!data || !data.canManage}
@@ -980,17 +1059,27 @@ function ListingWorkspace({
                 : "SHOPPING"}{" "}
             WORKSPACE
           </span>
-          <h1>{profile.data?.profile?.name || association.name}</h1>
+          <div className="a-workspace-title">
+            <BusinessLogo
+              src={workspaceLogo(false, profile.data?.profile, association)}
+              alt={`${profile.data?.profile?.name || association.name} logo`}
+            />
+            <h1>{profile.data?.profile?.name || association.name}</h1>
+          </div>
           <span
             className={`a-status ${association.businessStatus || association.status}`}
           >
             {label(association.businessStatus || association.status)}
           </span>
         </div>
-        <Button secondary onClick={() => setEditProfile(true)}>
-          <Settings size={17} />
-          Edit business details
-        </Button>
+        <div className="a-row" style={{ flexWrap: "wrap" }}>
+          {(list.data?.listings || []).some((row: Row) => row.published === true && (row.workspaceId === id || (kind === "lifestyle" && row.vendorId === id))) &&
+            <BusinessShareButton kind={association.kind} id={id} />}
+          <Button secondary onClick={() => setEditProfile(true)}>
+            <Settings size={17} />
+            Edit business details
+          </Button>
+        </div>
       </div>
       {profile.data?.profileRequired && (
         <div className="a-warning">
@@ -1095,6 +1184,62 @@ function ListingWorkspace({
     </section>
   );
 }
+const neighborhoodOptions = ["Sinkor", "Mamba Point", "Congo Town", "Paynesville", "Central Monrovia"];
+const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+function HoursSelect({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  const slots = Array.from({ length: 48 }, (_, index) =>
+    `${String(Math.floor(index / 2)).padStart(2, "0")}:${index % 2 ? "30" : "00"}`);
+  const times = [...new Set([...slots, ...(/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) ? [value] : [])])].sort();
+  return <Field label={label}>
+    <select className="a-select" value={value} onChange={(event) => onChange(event.target.value)}>
+      <option value="">Choose a time</option>
+      {["AM", "PM"].map((period) => <optgroup key={period} label={period}>
+        {times.filter((time) => (Number(time.slice(0, 2)) < 12) === (period === "AM")).map((time) =>
+          <option value={time} key={time}>{Number(time.slice(0, 2)) % 12 || 12}:{time.slice(3)} {period}</option>
+        )}
+      </optgroup>)}
+    </select>
+  </Field>;
+}
+
+function NeighborhoodPicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const [custom, setCustom] = useState("");
+  const selected = value.split(",").map((entry) => entry.trim()).filter(Boolean);
+  const contains = (name: string) => selected.some((entry) => entry.toLowerCase() === name.toLowerCase());
+  const remove = (name: string) => onChange(selected.filter((entry) => entry.toLowerCase() !== name.toLowerCase()).join(", "));
+  const customName = custom.trim();
+  const canAdd = !!customName && !customName.includes(",") && !contains(customName) &&
+    [...selected, customName].join(", ").length <= 500;
+  const addCustom = () => {
+    if (!canAdd) return;
+    onChange([...selected, customName].join(", "));
+    setCustom("");
+  };
+  return <section className="a-card">
+    <h3>Neighborhoods</h3>
+    <details>
+      <summary>Choose neighborhoods</summary>
+      {neighborhoodOptions.map((name) => <label key={name} className="flex items-center gap-2 py-1">
+        <input type="checkbox" checked={contains(name)} disabled={!contains(name) && [...selected, name].join(", ").length > 500}
+          onChange={(event) => event.target.checked ? onChange([...selected, name].join(", ")) : remove(name)} />
+        {name}
+      </label>)}
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label="Custom neighborhood">
+          <input value={custom} maxLength={100} onChange={(event) => setCustom(event.target.value)} onKeyDown={(event) => {
+            if (event.key === "Enter") { event.preventDefault(); addCustom(); }
+          }} />
+        </Field>
+        <Button secondary disabled={!canAdd} onClick={addCustom}>Add</Button>
+      </div>
+    </details>
+    <div className="a-chips">
+      {selected.map((name, index) => <button key={`${name}:${index}`} type="button" onClick={() => remove(name)} aria-label={`Remove ${name}`}>{name} ×</button>)}
+    </div>
+  </section>;
+}
+
 function BusinessProfile({
   association,
   value,
@@ -1111,11 +1256,13 @@ function BusinessProfile({
   const [data, setData] = useState<Row>({ ...value }),
     [location, setLocation] = useState(false),
     [busy, setBusy] = useState(false),
-    [uploading, setUploading] = useState(false),
+    [uploadingLogo, setUploadingLogo] = useState(false),
+    [uploadingPhoto, setUploadingPhoto] = useState(false),
     [error, setError] = useState<string | null>(null);
   const commerce = ["restaurant", "supermarket"].includes(association.kind),
     kind = association.kind === "motors" ? "motor" : association.kind,
     id = association.merchantId;
+  const uploading = uploadingLogo || uploadingPhoto;
   const patch = (p: Row) => setData((old) => ({ ...old, ...p }));
   const storefrontCategories = [
     ...new Set(
@@ -1126,9 +1273,8 @@ function BusinessProfile({
   ];
   const fields = [
     "name",
-    "neighborhood",
     "phone",
-    ...(!commerce ? ["description"] : []),
+    ...(!commerce ? ["whatsapp", "description"] : []),
   ];
   const save = async () => {
     setBusy(true);
@@ -1139,6 +1285,7 @@ function BusinessProfile({
           "address",
           "neighborhood",
           "phone",
+          "whatsapp",
           "description",
           "heroImage",
           "coords",
@@ -1147,6 +1294,8 @@ function BusinessProfile({
                 "cuisine",
                 "openingTime",
                 "closingTime",
+                "openDays",
+                "openOnHolidays",
                 "deliveryFeeUsd",
                 "minOrderUsd",
                 "logoImage",
@@ -1177,17 +1326,28 @@ function BusinessProfile({
         if (!busy && !uploading) onClose();
       }}
     >
-      <MediaEditor
-        scope={
-          commerce
-            ? `/v1/business/${id}`
-            : `/v1/listing-workspaces/${kind}/${id}`
-        }
-        imagesOnly
-        value={{ images: data.heroImage ? [data.heroImage] : [] }}
-        onChange={(v) => patch({ heroImage: v.images[0] || "" })}
-        onBusy={setUploading}
-      />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <MediaEditor
+          scope={commerce ? `/v1/business/${id}` : `/v1/listing-workspaces/${kind}/${id}`}
+          imagesOnly
+          photoLabel="Business logo"
+          photoHelp={commerce ? "Use a square logo to identify your storefront." : "Use your logo or a recognizable image to identify your business on listings."}
+          uploadLabel="Upload logo"
+          value={{ images: (commerce ? data.logoImage : data.heroImage) ? [commerce ? data.logoImage : data.heroImage] : [] }}
+          onChange={(v) => patch({ [commerce ? "logoImage" : "heroImage"]: v.images[0] || "" })}
+          onBusy={setUploadingLogo}
+        />
+        {commerce && <MediaEditor
+          scope={`/v1/business/${id}`}
+          imagesOnly
+          photoLabel="Storefront cover photo"
+          photoHelp="Use a wide photo of your business, food, or shop for the storefront banner."
+          uploadLabel="Upload cover photo"
+          value={{ images: data.heroImage ? [data.heroImage] : [] }}
+          onChange={(v) => patch({ heroImage: v.images[0] || "" })}
+          onBusy={setUploadingPhoto}
+        />}
+      </div>
       {commerce && (
         <section className="a-card" style={{ marginTop: 18 }}>
           <h3>Storefront</h3>
@@ -1199,16 +1359,6 @@ function BusinessProfile({
               placeholder="What makes this place special?"
             />
           </Field>
-          <span className="a-field">
-            <span>Logo or profile image</span>
-          </span>
-          <MediaEditor
-            scope={`/v1/business/${id}`}
-            imagesOnly
-            value={{ images: data.logoImage ? [data.logoImage] : [] }}
-            onChange={(v) => patch({ logoImage: v.images[0] || "" })}
-            onBusy={setUploading}
-          />
           {storefrontCategories.length > 0 && (
             <>
               <h4>Category order</h4>
@@ -1327,14 +1477,17 @@ function BusinessProfile({
         </>
       )}
       {fields.map((f) => (
-        <Field key={f} label={label(f)}>
+        <Field key={f} label={f === "phone" ? "Business phone" : f === "whatsapp" ? "Business WhatsApp (optional)" : label(f)}
+          hint={f === "phone" || f === "whatsapp" ? "+231 is added automatically to local numbers." : undefined}>
           <input
+            type={f === "phone" || f === "whatsapp" ? "tel" : "text"}
             maxLength={f === "description" ? 500 : 150}
             value={data[f] || ""}
             onChange={(e) => patch({ [f]: e.target.value })}
           />
         </Field>
       ))}
+      <NeighborhoodPicker value={String(data.neighborhood || "")} onChange={(neighborhood) => patch({ neighborhood })} />
       <section className="a-card">
         <h3>Business address</h3>
         <p>{data.address || "Choose your address and map pin."}</p>
@@ -1367,26 +1520,40 @@ function BusinessProfile({
         </div>
       )}
       {commerce && (
-        <div className="a-two">
+        <section className="a-card space-y-3">
+          <h3>Business hours</h3>
+          <div className="a-two">
           {["openingTime", "closingTime"].map((f) => (
-            <Select
+            <HoursSelect
               key={f}
               label={f === "openingTime" ? "Opens at" : "Closes at"}
               value={data[f] || ""}
-              options={[
-                "",
-                ...Array.from(
-                  { length: 48 },
-                  (_, i) =>
-                    String(Math.floor(i / 2)).padStart(2, "0") +
-                    ":" +
-                    (i % 2 ? "30" : "00"),
-                ),
-              ]}
               onChange={(v) => patch({ [f]: v })}
             />
           ))}
-        </div>
+          </div>
+          <fieldset>
+            <legend>Opening days</legend>
+            <div className="a-chips">
+              {weekdays.map((day) => {
+                const selected: string[] = Array.isArray(data.openDays) ? data.openDays : [];
+                const active = selected.includes(day);
+                return <button key={day} type="button" className={active ? "active" : ""} aria-pressed={active}
+                  onClick={() => patch({ openDays: active ? selected.filter((item) => item !== day) : [...selected, day] })}>
+                  {day}
+                </button>;
+              })}
+            </div>
+          </fieldset>
+          <Field label="Open on holidays">
+            <select className="a-select" value={data.openOnHolidays == null ? "" : data.openOnHolidays ? "yes" : "no"}
+              onChange={(event) => patch({ openOnHolidays: event.target.value ? event.target.value === "yes" : null })}>
+              <option value="">Not specified</option>
+              <option value="yes">Yes</option>
+              <option value="no">No</option>
+            </select>
+          </Field>
+        </section>
       )}
       <Notice error={error} />
       <Button
@@ -1402,7 +1569,7 @@ function BusinessProfile({
           title="Business address"
           onClose={() => setLocation(false)}
           onChoose={(v) => {
-            patch(v);
+            patch({ ...v, neighborhood: data.neighborhood || v.area || "" });
             setLocation(false);
           }}
         />
@@ -1452,6 +1619,8 @@ function ItemEditor({
       availableAddons: [],
       ...item,
     }),
+    [sizesText, setSizesText] = useState(() => (item.availableSizes ?? item.sizes ?? []).join(", ")),
+    [colorsText, setColorsText] = useState(() => (item.availableColors ?? item.colors ?? []).join(", ")),
     [busy, setBusy] = useState(false),
     [uploading, setUploading] = useState(false),
     [error, setError] = useState<string | null>(null);
@@ -1522,6 +1691,14 @@ function ItemEditor({
             publicationApproved: undefined,
             rating: undefined,
             reviewsCount: undefined,
+            agentName: undefined, agentPhone: undefined, agentWhatsapp: undefined,
+            dealerName: undefined, dealerPhone: undefined, dealerWhatsapp: undefined,
+            vendorName: undefined, vendorPhone: undefined, vendorWhatsapp: undefined,
+            location: undefined, vendorLocation: undefined,
+            ...(kind === "lifestyle" ? {
+              availableSizes: sizesText.split(",").map((value: string) => value.trim()).filter(Boolean),
+              availableColors: colorsText.split(",").map((value: string) => value.trim()).filter(Boolean),
+            } : {}),
           };
       pending.current ??= { body, key: key.current };
       setUncertain(true);
@@ -1822,11 +1999,8 @@ function ItemEditor({
                   </div>
                 )}
                 {input("sizeSqm", "Size (m²)", "number")}
-                {input("neighborhood", "Neighborhood")}
-                {input("address", "Address")}
-                {input("agentName", "Contact name")}
-                {input("agentPhone", "Phone (+231...)")}
-                {input("agentWhatsapp", "WhatsApp (+231...)")}
+                {input("neighborhood", "Property neighborhood")}
+                {input("address", "Property address")}
                 <Select
                   label="Price period"
                   value={data.pricePeriod}
@@ -1864,45 +2038,29 @@ function ItemEditor({
                   </>
                 )}
                 {input("condition", "Condition")}
-                {input("location", "Location")}
-                {input("dealerName", "Contact name")}
-                {input("dealerPhone", "Phone (+231...)")}
-                {input("dealerWhatsapp", "WhatsApp (+231...)")}
               </>
             )}
             {kind === "lifestyle" && (
               <>
                 {input("brand", "Brand")}
                 {input("condition", "Condition")}
-                {input("vendorName", "Seller name")}
-                {input("vendorLocation", "Location")}
-                {input("vendorPhone", "Phone (+231...)")}
-                {input("vendorWhatsapp", "WhatsApp (+231...)")}
                 {input("inventoryCount", "Available stock", "number")}
                 <Field label="Sizes (separate with commas)">
                   <input
-                    value={(data.availableSizes || []).join(", ")}
-                    onChange={(e) =>
-                      patch({
-                        availableSizes: e.target.value
-                          .split(",")
-                          .map((v) => v.trim())
-                          .filter(Boolean),
-                      })
-                    }
+                    value={sizesText}
+                    onChange={(e) => {
+                      setSizesText(e.target.value);
+                      key.current = crypto.randomUUID();
+                    }}
                   />
                 </Field>
                 <Field label="Colours (separate with commas)">
                   <input
-                    value={(data.availableColors || []).join(", ")}
-                    onChange={(e) =>
-                      patch({
-                        availableColors: e.target.value
-                          .split(",")
-                          .map((v) => v.trim())
-                          .filter(Boolean),
-                      })
-                    }
+                    value={colorsText}
+                    onChange={(e) => {
+                      setColorsText(e.target.value);
+                      key.current = crypto.randomUUID();
+                    }}
                   />
                 </Field>
               </>

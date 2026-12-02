@@ -1221,8 +1221,8 @@ function SocialEditor({
     </Dialog>
   );
 }
-export function SocialModeration({ onClose }: { onClose: () => void }) {
-  const [tab, setTab] = useState("events"),
+export function SocialModeration({ onClose, initialTab = "events" }: { onClose: () => void; initialTab?: "events" | "community" }) {
+  const [tab, setTab] = useState<string>(initialTab),
     [filter, setFilter] = useState("pending"),
     [selected, setSelected] = useState<Row | null>(null),
     [action, setAction] = useState("approve"),

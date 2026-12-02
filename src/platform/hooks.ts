@@ -53,12 +53,12 @@ export function useRemote<T = any>(
       if (inFlight) return;
       inFlight = true;
       try {
-        // Paint a recent public response immediately, then refresh in the
-        // background. This also keeps public pages useful while offline.
+        // Paint a recent public response immediately, then always refresh from
+        // the backend so newly created or updated items appear right away.
         const cached = await cachedPublic;
         if (cached && alive && seq.current === generation) {
           setData((current) => current ?? cached.value);
-          if (cached.fresh && version === 0 && !poll) return;
+          setLoading(false);
         }
         const r = await command<T>(path, body, undefined, authenticated);
         if (alive && seq.current === generation) {

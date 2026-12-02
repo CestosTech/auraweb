@@ -20,6 +20,9 @@ export function MediaEditor({
   onChange,
   onBusy,
   imagesOnly = false,
+  photoLabel = "Profile photo",
+  photoHelp = "Upload a clear photo for your profile.",
+  uploadLabel = "Upload photo",
   maxImages = 8,
 }: {
   scope: string;
@@ -27,6 +30,9 @@ export function MediaEditor({
   onChange: (patch: Row) => void;
   onBusy?: (busy: boolean) => void;
   imagesOnly?: boolean;
+  photoLabel?: string;
+  photoHelp?: string;
+  uploadLabel?: string;
   maxImages?: number;
 }) {
   const [busy, setBusy] = useState(false),
@@ -127,10 +133,10 @@ export function MediaEditor({
   };
   return (
     <section className={`a-progress ${busy ? "busy" : ""}`}>
-      <h3>{imagesOnly ? "Business photo" : "Photos & video"}</h3>
+      <h3>{imagesOnly ? photoLabel : "Photos & video"}</h3>
       <p style={{ fontSize: 12 }}>
         {imagesOnly
-          ? "Upload a clear photo for your profile."
+          ? photoHelp
           : `Up to ${maxImages} photos and one video. Drag to reorder, or use Move earlier / Move later.`}
       </p>
       <div className="a-upload-grid">
@@ -138,7 +144,7 @@ export function MediaEditor({
           <div
             className="a-upload-tile"
             key={m.url}
-            draggable={!busy}
+            draggable={!busy && !imagesOnly}
             onDragStart={() => (drag.current = i)}
             onDragOver={(e) => e.preventDefault()}
             onDrop={() => {
@@ -149,17 +155,17 @@ export function MediaEditor({
             {m.video ? (
               <video src={m.url} muted playsInline />
             ) : (
-              <Photo src={m.url} alt={`Media ${i + 1}`} />
+              <Photo src={m.url} alt={imagesOnly ? photoLabel : `Media ${i + 1}`} />
             )}
             <button
               type="button"
               disabled={busy}
-              aria-label={`Remove media ${i + 1}`}
+              aria-label={imagesOnly ? `Remove ${photoLabel.toLowerCase()}` : `Remove media ${i + 1}`}
               onClick={() => apply(list.filter((_: any, n: number) => n !== i))}
             >
               <X size={14} />
             </button>
-            <div
+            {!imagesOnly && <div
               style={{
                 position: "absolute",
                 bottom: 4,
@@ -187,7 +193,7 @@ export function MediaEditor({
               >
                 <ChevronRight size={14} />
               </button>
-            </div>
+            </div>}
           </div>
         ))}
         {preview && (
@@ -239,7 +245,7 @@ export function MediaEditor({
         {busy
           ? "Uploading..."
           : imagesOnly
-            ? "Upload photo"
+            ? uploadLabel
             : "Upload photos or video"}
       </Button>
       <Notice error={error} />

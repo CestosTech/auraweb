@@ -1,5 +1,7 @@
 import { SocialModeration } from "./Social";
 import { AdminCommandCenter } from "../components/AdminCommandCenter";
+import { SupportAdminInbox } from "./Messages";
+import { enablePush } from "./Notifications";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ShieldCheck,
@@ -33,10 +35,41 @@ import { Row, label } from "./model";
 import { usePlatform } from "./context";
 
 type ProductInsights = {
-  activeUsers: number;
   appUsage: { app: string; visits: number }[];
   searches: { app: string; query: string; count: number }[];
 };
+
+type GrowthMetrics = {
+  webInstalls: number;
+  registrations: number;
+  activeUsers: number;
+  businessListings: number;
+  orders: number;
+  repeatUsers: number;
+};
+
+function GrowthOverview() {
+  const report = useRemote<GrowthMetrics>("/v1/admin/growth-metrics");
+  if (report.loading && !report.data) return <Busy text="Loading growth metrics…" />;
+  const metrics = report.data;
+  const repeatRate = metrics?.activeUsers ? Math.round(metrics.repeatUsers / metrics.activeUsers * 100) : null;
+  return <section className="space-y-3">
+    <h2>Growth metrics</h2>
+    <Notice error={report.error} retry={report.reload} />
+    {metrics && <div className="a-metrics">
+      {[
+        ["Web app installs", metrics.webInstalls, "Recorded by supported browsers. App Store and Play Store downloads are unavailable."],
+        ["Registrations", metrics.registrations, "Current Firebase accounts"],
+        ["Active users", metrics.activeUsers, "Signed-in users with a recorded visit in the last 30 UTC days"],
+        ["Business listings", metrics.businessListings, "Published catalog listings and storefronts"],
+        ["Orders", metrics.orders, "All recorded orders, including cancelled orders"],
+        ["Repeat usage", metrics.repeatUsers, repeatRate === null ? "Users active on at least two days in the last 30 UTC days" : `${repeatRate}% of active users visited on at least two days`],
+      ].map(([label, count, detail]) => <div key={label} className="a-card">
+        <small>{label}</small><strong>{count.toLocaleString()}</strong><span>{detail}</span>
+      </div>)}
+    </div>}
+  </section>;
+}
 
 function ProductAnalytics() {
   const report = useRemote<ProductInsights>("/v1/admin/product-insights");
@@ -46,13 +79,13 @@ function ProductAnalytics() {
   const visible = searches.filter((row) => !app || row.app === app);
   const total = usage.reduce((sum, row) => sum + row.visits, 0);
 
-  if (report.loading && !report.data) return <Busy text="Loading analytics…" />;
   return (
     <div className="space-y-5">
+      <GrowthOverview />
+      {report.loading && !report.data && <Busy text="Loading app and search analytics…" />}
       <Notice error={report.error} retry={report.reload} />
       {report.data && <>
         <div className="a-metrics">
-          <div className="a-card"><small>Active users · 30 days</small><strong>{report.data.activeUsers.toLocaleString()}</strong></div>
           <div className="a-card"><small>Total recorded visits</small><strong>{total.toLocaleString()}</strong></div>
           <div className="a-card"><small>Most visited app</small><strong>{usage[0] ? label(usage[0].app) : "—"}</strong></div>
         </div>
@@ -94,16 +127,22 @@ function ProductAnalytics() {
 }
 
 export function AdminConsole() {
-  const [social, setSocial] = useState(false);
+  const [target] = useState(() => new URLSearchParams(location.search));
+  const section = target.get("section");
+  const rawId = target.get("id") || "";
+  const targetId = /^[A-Za-z0-9_-]{1,128}$/.test(rawId) ? rawId : "";
+  const [social, setSocial] = useState(section === "events" || section === "community");
+  const [enablingAlerts, setEnablingAlerts] = useState(false);
+  const [alertError, setAlertError] = useState<string | null>(null);
   const session = useRemote("/v1/admin/session"),
     { requireLogin, toast } = usePlatform();
-  const [tab, setTab] = useState("applications"),
+  const [tab, setTab] = useState(section === "operations" || section === "support" ? section : "applications"),
     [items, setItems] = useState<Row[]>([]),
     [cursor, setCursor] = useState<string | null>(null),
     [filter, setFilter] = useState("pending"),
     [kind, setKind] = useState(""),
     [query, setQuery] = useState(""),
-    [selected, setSelected] = useState<string | null>(null),
+    [selected, setSelected] = useState<string | null>(section === "applications" && targetId ? targetId : null),
     [error, setError] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [audit, setAudit] = useState<Row[]>([]);
@@ -170,6 +209,19 @@ export function AdminConsole() {
           {label(session.data.role)}
         </div>
       </div>
+      <Button secondary disabled={enablingAlerts} onClick={async () => {
+        setEnablingAlerts(true);
+        setAlertError(null);
+        try {
+          await enablePush();
+          toast("Browser alerts enabled.");
+        } catch (error) {
+          setAlertError(friendly(error));
+        } finally {
+          setEnablingAlerts(false);
+        }
+      }}>{enablingAlerts ? "Enabling alerts…" : "Enable browser alerts"}</Button>
+      <Notice error={alertError} />
       {tab === "applications" && <div className="a-metrics">
         {[
           [
@@ -197,35 +249,37 @@ export function AdminConsole() {
         ))}
       </div>}
       <div className="a-tabs">
-        <button className={tab === "operations" ? "active" : ""} onClick={() => setTab("operations")}>
+        <button type="button" className={!social && tab === "operations" ? "active" : ""} onClick={() => setTab("operations")}>
           Orders &amp; dispatch
         </button>
-        <button className={tab === "analytics" ? "active" : ""} onClick={() => setTab("analytics")}>
+        <button type="button" className={!social && tab === "analytics" ? "active" : ""} onClick={() => setTab("analytics")}>
           Analytics
         </button>
-        <Button secondary onClick={() => setSocial(true)}>
-          Events & Community
-        </Button>
-        {social && <SocialModeration onClose={() => setSocial(false)} />}
+        <button type="button" className={social ? "active" : ""} onClick={() => setSocial(true)}>
+          Events &amp; Community
+        </button>
         <button
-          className={tab === "applications" ? "active" : ""}
+          type="button"
+          className={!social && tab === "applications" ? "active" : ""}
           onClick={() => setTab("applications")}
         >
           Business applications
         </button>
         <button
-          className={tab === "audit" ? "active" : ""}
+          type="button"
+          className={!social && tab === "audit" ? "active" : ""}
           onClick={() => setTab("audit")}
         >
           <History size={17} />
           Decision history
         </button>
-        {(tab === "applications" || tab === "audit") && <Button secondary onClick={() => load()} disabled={busy}>
-          <RefreshCw size={16} />
-          Refresh
-        </Button>}
+        <button type="button" className={!social && tab === "support" ? "active" : ""} onClick={() => setTab("support")}>
+          Customer support
+        </button>
       </div>
-      {tab === "operations" && <AdminCommandCenter onClose={() => setTab("applications")} embedded />}
+      {social && <SocialModeration initialTab={section === "community" ? "community" : "events"} onClose={() => setSocial(false)} />}
+      {tab === "operations" && <AdminCommandCenter initialQuery={section === "operations" ? targetId : ""} onClose={() => setTab("applications")} embedded />}
+      {tab === "support" && <SupportAdminInbox initialId={section === "support" ? targetId : ""} />}
       {tab === "analytics" && <ProductAnalytics />}
       {(tab === "applications" || tab === "audit") && <>
       <Notice error={error} retry={() => load()} />
@@ -276,8 +330,14 @@ export function AdminConsole() {
           </div>
           <div className="a-card a-admin-list">
             <div className="a-list-heading">
-              <h2>Applications</h2>
-              <span>{visible.length} shown</span>
+              <div>
+                <h2>Applications</h2>
+                <span>{visible.length} shown</span>
+              </div>
+              <Button secondary onClick={() => load()} disabled={busy}>
+                <RefreshCw size={16} />
+                Refresh
+              </Button>
             </div>
             {!visible.length && !busy ? (
               <Empty title="No applications match">
@@ -310,16 +370,22 @@ export function AdminConsole() {
         </>
       ) : (
         <div className="a-card">
-          <h2>Decision history</h2>
+          <div className="a-list-heading">
+            <h2>Decision history</h2>
+            <Button secondary onClick={() => load()} disabled={busy}>
+              <RefreshCw size={16} />
+              Refresh
+            </Button>
+          </div>
           {audit.map((a) => (
             <article key={a.id} className="a-audit">
               <div>
                 <strong>
-                  {label(a.action)} · {a.applicationId}
+                  {label(a.action)} · {a.applicationId || a.orderId || a.rideId || a.socialId || a.id}
                 </strong>
-                <span className={`a-status ${a.status}`}>
-                  {label(a.status)}
-                </span>
+                {(a.status || a.to) && <span className={`a-status ${a.status || a.to}`}>
+                  {label(a.status || a.to)}
+                </span>}
               </div>
               <p>{a.reason || "Approved after review"}</p>
               <small>

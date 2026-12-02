@@ -7,7 +7,7 @@ export const money = (value: number, currency = "USD") =>
     maximumFractionDigits: 2,
   }).format(Number(value) || 0);
 export const imageOf = (item: Row) =>
-  item.images?.[0] || item.image || item.heroImage || item.thumbnail || "";
+  item.images?.[0] || item.image || item.heroImage || item.logoImage || item.thumbnail || "";
 export const nameOf = (item: Row) => String(item.title || item.name || "Item");
 export const label = (value: unknown) =>
   String(value || "")

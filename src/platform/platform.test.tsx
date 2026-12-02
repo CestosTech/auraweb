@@ -64,6 +64,9 @@ vi.mock("../components/LoginModal", () => ({
 }));
 import { Platform } from "./context";
 import { AdminConsole } from "./AdminConsole";
+import { Catalog, ItemDetail } from "./Catalog";
+import { BusinessCenter } from "./Business";
+import { businessShareUrl } from "./share";
 import { Checkout } from "./Commerce";
 import { MediaEditor } from "./EditorFields";
 import WebPlatform from "./WebPlatform";
@@ -246,6 +249,105 @@ it("admin approval sends the reviewed version and an idempotency key", async () 
       ),
     ).toBe(true),
   );
+});
+it("web admin opens operations and analytics and submits an audited rider assignment", async () => {
+  const commandPath = "/v1/admin/command-center";
+  fixture.command.mockImplementation(async (path: string) => {
+    if (path === "/v1/admin/session") return { role: "super_admin" };
+    if (path === commandPath) return {
+      orders: [{ id: "food-1", restaurantName: "Test Kitchen", orderType: "food", status: "preparing", version: 3 }],
+      rides: [
+        { id: "ride-1", status: "searching", version: 2 },
+        { id: "parcel-1", requestType: "delivery", status: "searching", version: 2 },
+      ],
+      drivers: [{ uid: "rider-1", name: "Test Rider", deliveryStatus: "available", rideStatus: "offline" }],
+    };
+    if (path === "/v1/admin/growth-metrics") return {
+      webInstalls: 2, registrations: 8, activeUsers: 4, businessListings: 6, orders: 10, repeatUsers: 1,
+    };
+    if (path === "/v1/admin/product-insights") return {
+      activeUsers: 4, appUsage: [{ app: "food", visits: 12 }],
+      searches: [{ app: "food", query: "jollof", count: 8 }],
+    };
+    return { items: [] };
+  });
+  wrap(<AdminConsole />);
+  await userEvent.click(await screen.findByRole("button", { name: "Orders & dispatch" }));
+  expect(await screen.findByRole("heading", { name: "Manual Command Center", level: 2 })).toBeTruthy();
+  await userEvent.click(await screen.findByRole("button", { name: "Packages (1)" }));
+  expect(screen.getByText("Request parcel-1")).toBeTruthy();
+  expect(screen.queryByText("Request ride-1")).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Food (1)" }));
+  const card = within(screen.getByRole("heading", { name: "Test Kitchen" }).closest("article")!);
+  await userEvent.selectOptions(card.getByLabelText("Available rider"), "rider-1");
+  expect((card.getByRole("button", { name: "Assign rider" }) as HTMLButtonElement).disabled).toBe(true);
+  await userEvent.type(card.getByLabelText("Manual action reason"), "Dispatch requested");
+  await userEvent.click(card.getByRole("button", { name: "Assign rider" }));
+  expect(fixture.command).toHaveBeenCalledWith(commandPath + "/orders/food-1/assign", {
+    driverId: "rider-1", expectedVersion: 3, reason: "Dispatch requested",
+  });
+  await userEvent.selectOptions(card.getByLabelText("Order status"), "plating");
+  await userEvent.click(card.getByRole("button", { name: "Update status" }));
+  expect(fixture.command).toHaveBeenCalledWith(commandPath + "/orders/food-1/status", {
+    status: "plating", expectedVersion: 3, reason: "Dispatch requested",
+  });
+  await userEvent.click(screen.getByRole("button", { name: "Analytics" }));
+  expect(await screen.findByText("jollof")).toBeTruthy();
+  expect(screen.getByText("12 visits")).toBeTruthy();
+  expect(screen.getByText("Web app installs")).toBeTruthy();
+  expect(screen.getByText("25% of active users visited on at least two days")).toBeTruthy();
+});
+it("a public business link filters the catalog to the shared seller", async () => {
+  const link = new URL(businessShareUrl("lifestyle", "seller-a"));
+  history.replaceState({}, "", link.pathname + link.search);
+  fixture.command.mockImplementation(async (path: string) => path === "/v1/catalog/lifestyle_items" ? {
+    items: [
+      { id: "shirt-a", name: "Shared Seller Shirt", vendorId: "seller-a", vendorName: "Shared Seller", price: 25 },
+      { id: "shirt-b", name: "Other Seller Shirt", vendorId: "seller-b", price: 20 },
+    ],
+  } : { items: [] });
+  wrap(<Catalog kind="lifestyle" />);
+  expect(await screen.findByRole("heading", { name: "Shared Seller" })).toBeTruthy();
+  expect(screen.queryByText("Other Seller Shirt")).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Browse all" }));
+  expect(await screen.findAllByText("Other Seller Shirt")).not.toHaveLength(0);
+});
+it("shopping listing editor accepts comma-separated variants and keeps contact fields in the business profile", async () => {
+  fixture.command.mockImplementation(async (path: string) => {
+    if (path === "/v1/portals") return { associations: [{ id: "seller", merchantId: "seller", name: "Test Store", kind: "lifestyle", status: "active", role: "owner" }] };
+    if (path === "/v1/business-profiles/seller") return { profile: { name: "Test Store", address: "Sinkor", phone: "+231770000001" } };
+    return { listings: [] };
+  });
+  wrap(<BusinessCenter initialKind="lifestyle" initialCreate />);
+  const editor = within(await screen.findByRole("dialog", { name: "Create a listing" }));
+  expect(editor.queryByLabelText(/^location$|^phone|^whatsapp/i)).toBeNull();
+  const sizes = editor.getByLabelText("Sizes (separate with commas)") as HTMLInputElement;
+  const colors = editor.getByLabelText("Colours (separate with commas)") as HTMLInputElement;
+  await userEvent.type(sizes, "S, M, L");
+  await userEvent.type(colors, "Cream, Navy");
+  expect(sizes.value).toBe("S, M, L");
+  expect(colors.value).toBe("Cream, Navy");
+  await userEvent.click(editor.getByRole("button", { name: "Save item" }));
+  expect(fixture.command).toHaveBeenCalledWith("/v1/listings/lifestyle", expect.objectContaining({
+    availableSizes: ["S", "M", "L"], availableColors: ["Cream", "Navy"],
+  }), expect.any(String));
+});
+it("shopping detail adds the selected color and size to the cart", async () => {
+  const close = vi.fn();
+  apiState.add.mockClear();
+  wrap(<ItemDetail
+    item={{ id: "shirt", name: "Cotton Shirt", price: 25, availableColors: ["Cream", "Custom print"], availableSizes: ["S", "M"] }}
+    kind="lifestyle"
+    items={[]}
+    onClose={close}
+    onSelect={vi.fn()}
+  />);
+  await userEvent.click(screen.getByRole("radio", { name: "Cream" }));
+  await userEvent.click(screen.getByRole("radio", { name: "M" }));
+  expect((screen.getByRole("radio", { name: "Cream" }) as HTMLInputElement).checked).toBe(true);
+  await userEvent.click(screen.getByRole("button", { name: /^add to cart$/i }));
+  expect(apiState.add).toHaveBeenCalledWith(expect.objectContaining({ size: "M", color: "Cream" }));
+  expect(close).toHaveBeenCalledOnce();
 });
 it("checkout shows the canonical summary immediately and submits that reviewed total", async () => {
   const done = vi.fn();

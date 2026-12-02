@@ -35,6 +35,7 @@ export async function command<T = any>(
   if (key) headers["Idempotency-Key"] = key;
   const response = await fetch(`${apiBase()}${path}`, {
     method: body === undefined ? "GET" : "POST",
+    cache: "no-store",
     headers,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(30000),

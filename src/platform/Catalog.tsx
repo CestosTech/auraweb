@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import {
   Heart,
   Search,
@@ -8,6 +8,7 @@ import {
   Phone,
   Share2,
   ShoppingBag,
+  ShoppingCart,
   Store,
   Smartphone,
   Shirt,
@@ -15,7 +16,12 @@ import {
   Bookmark,
   ShoppingBasket,
   MapPin,
+  ArrowLeft,
   ArrowRight,
+  Clock,
+  Star,
+  RefreshCw,
+  ChevronRight,
 } from "lucide-react";
 import { command } from "../utils/commandApi";
 import { useAuth } from "../context/AuthContext";
@@ -71,7 +77,9 @@ export function Catalog({ kind }: { kind: Kind }) {
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null),
     [query, setQuery] = useState(""),
-    [merchant, setMerchant] = useState(""),
+    [merchant, setMerchant] = useState(
+      new URLSearchParams(location.search).get(kind === "food" ? "kitchen" : "business") || "",
+    ),
     [tab, setTab] = useState(
       new URLSearchParams(location.search).get("tab") === "saved"
         ? "saved"
@@ -84,19 +92,48 @@ export function Catalog({ kind }: { kind: Kind }) {
     [detail, setDetail] = useState<Row | null>(null),
     [basket, setBasket] = useState(false),
     [nearby, setNearby] = useState("");
-  const manual = useRef(false);
+  const manual = useRef(Boolean(merchant));
   const paginationSentinel = useRef<HTMLDivElement>(null);
   const pagingRef = useRef(false);
+  const merchantPagesRef = useRef(0);
+  const selectMerchant = (nextId: string) => {
+    manual.current = true;
+    setMerchant(nextId);
+    setCategory("");
+    setQuery("");
+    setFilters({});
+    setTab("shopping");
+    if (!nextId) {
+      setNearby("");
+      try {
+        sessionStorage.removeItem("aura_dining_merchant");
+      } catch {}
+    }
+    try {
+      const u = new URL(location.href);
+      const param = kind === "food" ? "kitchen" : "business";
+      if (nextId) u.searchParams.set(param, nextId);
+      else u.searchParams.delete(param);
+      history.replaceState(null, "", u.pathname + u.search + u.hash);
+    } catch {}
+  };
   const familiar = useRemote(
     kind === "food" && merchant && user
       ? "/v1/food-recommendations?restaurantId=" + encodeURIComponent(merchant)
       : null,
   );
   useEffect(() => {
-    if (new URLSearchParams(location.search).get("tab") === "saved")
+    const params = new URLSearchParams(location.search);
+    if (params.get("tab") === "saved")
       void requireLogin().then((ok) => {
         if (ok) setTab("saved");
       });
+    const businessParam = params.get(kind === "food" ? "kitchen" : "business") || "";
+    if (businessParam !== merchant) {
+      manual.current = Boolean(businessParam);
+      setMerchant(businessParam);
+      setCategory("");
+    }
   }, [location.search]);
   useEffect(() => {
     try {
@@ -107,6 +144,7 @@ export function Catalog({ kind }: { kind: Kind }) {
     if (feed.data) {
       setItems(feed.data.items || []);
       setCursor(feed.data.nextPageToken || null);
+      merchantPagesRef.current = 0;
     }
   }, [feed.data]);
   useEffect(() => {
@@ -218,6 +256,12 @@ export function Catalog({ kind }: { kind: Kind }) {
       setBusy(false);
     }
   };
+  useEffect(() => {
+    if (!merchant || !cursor || busy || error || merchantPagesRef.current >= 10)
+      return;
+    merchantPagesRef.current += 1;
+    void loadMore();
+  }, [merchant, cursor, busy, error]);
   useEffect(() => {
     const target = paginationSentinel.current;
     if (!target || !cursor || busy) return;
@@ -402,279 +446,268 @@ export function Catalog({ kind }: { kind: Kind }) {
       </div>
     </section>
   );
+  const allMerchantItemsCount = merchant
+    ? items.filter((r) => merchantOf(r, kind) === merchant).length
+    : items.length;
+  const showKitchenStorefront =
+    kind === "food" && Boolean(merchant) && tab === "shopping";
+  const sharedBusiness = kind !== "food" && merchant && new URLSearchParams(location.search).has("business");
+  const sharedBusinessItem = sharedBusiness ? items.find((r) => merchantOf(r, kind) === merchant) : null;
+  const familiarItems = (familiar.data?.items || [])
+    .map((p: Row) => items.find((i) => i.id === p.itemId))
+    .filter(Boolean);
+  const featuredKitchenItems =
+    featuredItemIds.length > 0
+      ? filtered.filter((i) => featuredItemIds.includes(i.id))
+      : [];
   return (
     <>
       <section className="a-page">
+        {sharedBusiness && <div className="a-row between gap-3">
+          <h1>{selectedMerchant?.name || sharedBusinessItem?.businessName || sharedBusinessItem?.vendorName || "Business listings"}</h1>
+          <Button secondary onClick={() => selectMerchant("")}>Browse all</Button>
+        </div>}
         {nearby && (
-          <div className="a-card a-row between">
+          <div className="a-card a-row between" style={{ marginBottom: 16 }}>
             <span>
               <MapPin size={16} />
               You’re near {nearby}. Dine-in is ready.
             </span>
-            <button
-              onClick={() => {
-                manual.current = true;
-                setMerchant("");
-                setNearby("");
-                sessionStorage.removeItem("aura_dining_merchant");
-              }}
-            >
+            <button onClick={() => selectMerchant("")}>
               Show all kitchens
             </button>
           </div>
         )}
-        {tab === "shopping" &&
-          familiar.data?.items?.length > 0 &&
-          row(
-            familiar.data.items
-              .map((p: Row) => items.find((i) => i.id === p.itemId))
-              .filter(Boolean),
-            "Your kind of meal",
-            "INSPIRED BY YOUR PAST PICKS",
-          )}
-        {tab === "shopping" &&
-          spotlight.length > 0 &&
-          row(
-            bf.length ? bf : spotlight,
-            bf.length
-              ? "Black Friday finds"
-              : kind === "food"
-                ? featuredItemIds.length
-                  ? `Featured at ${selectedMerchant?.name || "this kitchen"}`
-                  : "Popular dishes"
-                : "In the spotlight",
-            bf.length
-              ? "LIMITED-TIME PRICES"
-              : kind === "food"
-                ? "FROM LOCAL KITCHENS"
-                : "SOMETHING WORTH A LOOK",
-          )}
-        {tab === "shopping" &&
-          bf.length > 0 &&
-          sales.length > 0 &&
-          row(sales, "On sale today", "A LITTLE MORE VALUE")}
-        {tab === "shopping" &&
-          !bf.length &&
-          sales.length > 0 &&
-          row(sales, "On sale today", "A LITTLE MORE VALUE")}
-        {tab !== "saved" && (
-          <>
-            <div className="a-catalog-top">
-              <div className="a-search">
-                <Search size={20} />
-                <input
-                  aria-label={`Search ${titles[kind]}`}
-                  placeholder={`Search ${kind === "grocery" ? "groceries and stores" : titles[kind].toLowerCase()}`}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </div>
-              <button
-                className="a-create-plus"
-                aria-label={`Create in ${titles[kind]}`}
-                title={`Create in ${titles[kind]}`}
-                onClick={async () => {
-                  if (!(await requireLogin())) return;
-                  const portalKind = {
-                    food: "restaurant",
-                    grocery: "supermarket",
-                    property: "property",
-                    motor: "motors",
-                    lifestyle: "lifestyle",
-                  }[kind];
-                  go(`/portal?kind=${portalKind}&create=1`);
-                }}
-              >
-                <Plus size={21} strokeWidth={2.7} />
-              </button>
-              <button
-                className="a-icon"
-                aria-label="Advanced filters"
-                onClick={() => setFilterOpen(true)}
-              >
-                <SlidersHorizontal size={21} />
-                {Object.values(filters).some(Boolean) && (
-                  <span className="a-count">•</span>
-                )}
-              </button>
-            </div>
-            {kind === "lifestyle" && (
-              <div className="a-chips" aria-label="Shopping departments">
-                {[
-                  ["", "All"],
-                  ["electronics", "Electronics"],
-                  ["fashion", "Fashion"],
-                  ["shoes", "Shoes"],
-                  ["beauty", "Beauty"],
-                  ["appliances", "Appliances"],
-                  ["accessories", "Accessories"],
-                  ["furniture", "Furniture"],
-                ].map(([value, title]) => (
-                  <button
-                    key={value}
-                    className={department === value ? "active" : ""}
-                    onClick={() => {
-                      setDepartment(value);
-                      setCategory("");
-                    }}
-                  >
-                    {title}
-                  </button>
-                ))}
-              </div>
-            )}
-            <div className="a-chips">
-              <button
-                className={!category ? "active" : ""}
-                onClick={() => setCategory("")}
-              >
-                All
-              </button>
-              {categories.map((c) => (
-                <button
-                  key={c}
-                  className={category === c ? "active" : ""}
-                  onClick={() => setCategory(c)}
-                >
-                  {label(c)}
-                </button>
-              ))}
-            </div>
-            {["food", "grocery"].includes(kind) && (
-              <div className="a-chips">
-                <button
-                  className={!merchant ? "active" : ""}
-                  onClick={() => {
-                    manual.current = true;
-                    setMerchant("");
-                    setNearby("");
-                  }}
-                >
-                  All {kind === "food" ? "kitchens" : "shops"}
-                </button>
-                {shopRows.map((s: Row) => (
-                  <button
-                    key={s.id}
-                    className={merchant === s.id ? "active" : ""}
-                    onClick={() => {
-                      manual.current = true;
-                      setMerchant(s.id);
-                      setCategory("");
-                    }}
-                  >
-                    {s.name}
-                  </button>
-                ))}
-              </div>
-            )}
-          </>
-        )}
-        <Notice
-          error={error || feed.error || shops.error}
-          retry={feed.reload}
-        />
-        {feed.loading ? (
-          <Busy />
-        ) : tab === "shops" ? (
-          <div className="a-grid">
-            {shopRows.map((s: Row) => (
-              <MerchantCard
-                key={s.id}
-                merchant={s}
-                type={kind === "food" ? "kitchen" : "shop"}
-                onOpen={() => {
-                  setMerchant(s.id);
-                  setTab("shopping");
-                }}
-              />
-            ))}
-          </div>
+        {showKitchenStorefront ? (
+          shops.loading && !selectedMerchant ? (
+            <Busy text="Opening kitchen…" />
+          ) : selectedMerchant ? (
+            <KitchenStorefront
+              kitchen={selectedMerchant}
+              items={filtered}
+              allKitchenItemsCount={allMerchantItemsCount}
+              categories={categories}
+              category={category}
+              onCategory={setCategory}
+              query={query}
+              onQuery={setQuery}
+              loading={feed.loading || (allMerchantItemsCount === 0 && Boolean(cursor))}
+              refreshing={feed.loading || shops.loading || busy}
+              error={error || feed.error || shops.error}
+              onRefresh={() => {
+                feed.reload();
+                shops.reload();
+              }}
+              onBack={() => selectMerchant("")}
+              onOpenItem={setDetail}
+              familiarItems={familiarItems}
+              featuredItems={featuredKitchenItems}
+              onResetFilters={() => {
+                setFilters({});
+                setQuery("");
+                setCategory("");
+              }}
+            />
+          ) : (
+            <Empty title="Kitchen not found">
+              <p>This kitchen may be unavailable right now.</p>
+              <Button secondary onClick={() => selectMerchant("")}>
+                Back to all kitchens
+              </Button>
+            </Empty>
+          )
         ) : (
           <>
-            <div className="a-section-heading">
-              <h2>
-                {tab === "saved"
-                  ? `${filtered.length} saved`
-                  : `${filtered.length} finds for you`}
-              </h2>
-              {tab === "saved" && <span>Saved across your devices</span>}
-            </div>
-            {!filtered.length && (
-              <Empty
-                title={
-                  tab === "saved" ? "No saved items yet" : "No items match"
-                }
-              >
-                <p>
-                  {tab === "saved"
-                    ? "Tap the heart on any item to save it here."
-                    : "Try a different category or reset the filters."}
-                </p>
-                <Button
-                  secondary
-                  onClick={() => {
-                    if (tab === "saved") {
-                      setTab("shopping");
-                      return;
-                    }
-                    setFilters({});
-                    setQuery("");
-                    setCategory("");
-                    setDepartment("");
-                  }}
-                >
-                  {tab === "saved" ? "Browse items" : "Reset filters"}
-                </Button>
-              </Empty>
-            )}
-            <div className="a-grid">
-              {(tab === "saved" ? filtered : filtered.slice(0, 12)).map((r) => (
-                <ProductCard
-                  key={r.id}
-                  item={r}
-                  kind={kind}
-                  hideFavorite={kind === "food"}
-                  onOpen={() => setDetail(r)}
-                />
-              ))}
-            </div>
-            {tab !== "saved" &&
-              kind === "food" &&
-              !merchant &&
-              shopRows.length > 0 && (
-                <section className="a-section">
-                  <div className="a-section-heading">
-                    <h2>Meet the kitchens</h2>
-                    <Button
-                      secondary
-                      onClick={() =>
-                        setTab(tab === "shops" ? "shopping" : "shops")
-                      }
-                    >
-                      Explore kitchens
-                    </Button>
+            {tab === "shopping" &&
+              familiarItems.length > 0 &&
+              row(
+                familiarItems,
+                "Your kind of meal",
+                "INSPIRED BY YOUR PAST PICKS",
+              )}
+            {tab === "shopping" &&
+              spotlight.length > 0 &&
+              row(
+                bf.length ? bf : spotlight,
+                bf.length
+                  ? "Black Friday finds"
+                  : kind === "food"
+                    ? "Popular dishes"
+                    : "In the spotlight",
+                bf.length
+                  ? "LIMITED-TIME PRICES"
+                  : kind === "food"
+                    ? "FROM LOCAL KITCHENS"
+                    : "SOMETHING WORTH A LOOK",
+              )}
+            {tab === "shopping" &&
+              bf.length > 0 &&
+              sales.length > 0 &&
+              row(sales, "On sale today", "A LITTLE MORE VALUE")}
+            {tab === "shopping" &&
+              !bf.length &&
+              sales.length > 0 &&
+              row(sales, "On sale today", "A LITTLE MORE VALUE")}
+            {tab !== "saved" && (
+              <>
+                <div className="a-catalog-top">
+                  <div className="a-search">
+                    <Search size={20} />
+                    <input
+                      aria-label={`Search ${titles[kind]}`}
+                      placeholder={`Search ${kind === "grocery" ? "groceries and stores" : titles[kind].toLowerCase()}`}
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                    />
                   </div>
-                  <div className="a-feature-row">
-                    {shopRows.slice(0, 6).map((s: Row) => (
-                      <MerchantCard
-                        key={s.id}
-                        merchant={s}
-                        compact
-                        type="kitchen"
-                        onOpen={() => {
-                          setMerchant(s.id);
+                  <button
+                    className="a-create-plus"
+                    aria-label={`Create in ${titles[kind]}`}
+                    title={`Create in ${titles[kind]}`}
+                    onClick={async () => {
+                      if (!(await requireLogin())) return;
+                      const portalKind = {
+                        food: "restaurant",
+                        grocery: "supermarket",
+                        property: "property",
+                        motor: "motors",
+                        lifestyle: "lifestyle",
+                      }[kind];
+                      go(`/portal?kind=${portalKind}&create=1`);
+                    }}
+                  >
+                    <Plus size={21} strokeWidth={2.7} />
+                  </button>
+                  <button
+                    className="a-icon"
+                    aria-label="Advanced filters"
+                    onClick={() => setFilterOpen(true)}
+                  >
+                    <SlidersHorizontal size={21} />
+                    {Object.values(filters).some(Boolean) && (
+                      <span className="a-count">•</span>
+                    )}
+                  </button>
+                </div>
+                {kind === "lifestyle" && (
+                  <div className="a-chips" aria-label="Shopping departments">
+                    {[
+                      ["", "All"],
+                      ["electronics", "Electronics"],
+                      ["fashion", "Fashion"],
+                      ["shoes", "Shoes"],
+                      ["beauty", "Beauty"],
+                      ["appliances", "Appliances"],
+                      ["accessories", "Accessories"],
+                      ["furniture", "Furniture"],
+                    ].map(([value, title]) => (
+                      <button
+                        key={value}
+                        className={department === value ? "active" : ""}
+                        onClick={() => {
+                          setDepartment(value);
                           setCategory("");
                         }}
-                      />
+                      >
+                        {title}
+                      </button>
                     ))}
                   </div>
-                </section>
-              )}
-            {tab !== "saved" && filtered.length > 12 && (
-              <section className="a-section">
-                <h2>More to explore</h2>
+                )}
+                <div className="a-chips">
+                  <button
+                    className={!category ? "active" : ""}
+                    onClick={() => setCategory("")}
+                  >
+                    All
+                  </button>
+                  {categories.map((c) => (
+                    <button
+                      key={c}
+                      className={category === c ? "active" : ""}
+                      onClick={() => setCategory(c)}
+                    >
+                      {label(c)}
+                    </button>
+                  ))}
+                </div>
+                {["food", "grocery"].includes(kind) && (
+                  <div className="a-chips">
+                    <button
+                      className={!merchant ? "active" : ""}
+                      onClick={() => selectMerchant("")}
+                    >
+                      All {kind === "food" ? "kitchens" : "shops"}
+                    </button>
+                    {shopRows.map((s: Row) => (
+                      <button
+                        key={s.id}
+                        className={merchant === s.id ? "active" : ""}
+                        onClick={() => selectMerchant(s.id)}
+                      >
+                        {s.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+            <Notice
+              error={error || feed.error || shops.error}
+              retry={feed.reload}
+            />
+            {feed.loading ? (
+              <Busy />
+            ) : tab === "shops" ? (
+              <div className="a-grid">
+                {shopRows.map((s: Row) => (
+                  <MerchantCard
+                    key={s.id}
+                    merchant={s}
+                    type={kind === "food" ? "kitchen" : "shop"}
+                    onOpen={() => selectMerchant(s.id)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <>
+                <div className="a-section-heading">
+                  <h2>
+                    {tab === "saved"
+                      ? `${filtered.length} saved`
+                      : `${filtered.length} finds for you`}
+                  </h2>
+                </div>
+                {!filtered.length && (
+                  <Empty
+                    title={
+                      tab === "saved" ? "No saved items yet" : "No items match"
+                    }
+                  >
+                    <p>
+                      {tab === "saved"
+                        ? "Tap the heart on any item to save it here."
+                        : "Try a different category or reset the filters."}
+                    </p>
+                    <Button
+                      secondary
+                      onClick={() => {
+                        if (tab === "saved") {
+                          setTab("shopping");
+                          return;
+                        }
+                        setFilters({});
+                        setQuery("");
+                        setCategory("");
+                        setDepartment("");
+                      }}
+                    >
+                      {tab === "saved" ? "Browse items" : "Reset filters"}
+                    </Button>
+                  </Empty>
+                )}
                 <div className="a-grid">
-                  {filtered.slice(12).map((r) => (
+                  {(tab === "saved" ? filtered : filtered.slice(0, 12)).map((r) => (
                     <ProductCard
                       key={r.id}
                       item={r}
@@ -684,7 +717,52 @@ export function Catalog({ kind }: { kind: Kind }) {
                     />
                   ))}
                 </div>
-              </section>
+                {tab !== "saved" &&
+                  kind === "food" &&
+                  !merchant &&
+                  shopRows.length > 0 && (
+                    <section className="a-section">
+                      <div className="a-section-heading">
+                        <h2>Meet the kitchens</h2>
+                        <Button
+                          secondary
+                          onClick={() =>
+                            setTab(tab === "shops" ? "shopping" : "shops")
+                          }
+                        >
+                          Explore kitchens
+                        </Button>
+                      </div>
+                      <div className="a-feature-row">
+                        {shopRows.slice(0, 6).map((s: Row) => (
+                          <MerchantCard
+                            key={s.id}
+                            merchant={s}
+                            compact
+                            type="kitchen"
+                            onOpen={() => selectMerchant(s.id)}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  )}
+                {tab !== "saved" && filtered.length > 12 && (
+                  <section className="a-section">
+                    <h2>More to explore</h2>
+                    <div className="a-grid">
+                      {filtered.slice(12).map((r) => (
+                        <ProductCard
+                          key={r.id}
+                          item={r}
+                          kind={kind}
+                          hideFavorite={kind === "food"}
+                          onOpen={() => setDetail(r)}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </>
             )}
           </>
         )}
@@ -779,6 +857,7 @@ export function Catalog({ kind }: { kind: Kind }) {
       )}
       {detail && (
         <ItemDetail
+          key={detail.id}
           item={detail}
           kind={kind}
           items={items}
@@ -811,6 +890,397 @@ export function period(item: Row) {
       ? p
       : `/${p}`
     : "";
+}
+function KitchenStorefront({
+  kitchen,
+  items,
+  allKitchenItemsCount,
+  categories,
+  category,
+  onCategory,
+  query,
+  onQuery,
+  loading,
+  refreshing,
+  error,
+  onRefresh,
+  onBack,
+  onOpenItem,
+  familiarItems,
+  featuredItems,
+  onResetFilters,
+}: {
+  kitchen: Row;
+  items: Row[];
+  allKitchenItemsCount: number;
+  categories: string[];
+  category: string;
+  onCategory: (value: string) => void;
+  query: string;
+  onQuery: (value: string) => void;
+  loading: boolean;
+  refreshing: boolean;
+  error: string | null;
+  onRefresh: () => void;
+  onBack: () => void;
+  onOpenItem: (item: Row) => void;
+  familiarItems: Row[];
+  featuredItems: Row[];
+  onResetFilters: () => void;
+}) {
+  const { toast } = usePlatform();
+  const [logoFailed, setLogoFailed] = useState(false);
+  useEffect(() => setLogoFailed(false), [kitchen.id, kitchen.logoImage]);
+  const coverImage = String(kitchen.heroImage || "").trim();
+  const logoImage = String(kitchen.logoImage || "").trim();
+  const isLogoOnlyBanner = !coverImage && Boolean(logoImage);
+  const isClosed = kitchen.isOpen === false;
+  const rating = Number(kitchen.rating || 0);
+  const reviewsCount = Number(kitchen.reviewsCount ?? kitchen.reviewCount ?? 0);
+  const locationText = [kitchen.neighborhood, kitchen.address]
+    .filter(Boolean)
+    .filter((v, i, arr) => arr.findIndex((x) => String(x).toLowerCase() === String(v).toLowerCase()) === i)
+    .join(" · ");
+  const mapsQuery = kitchen.coords?.lat != null && kitchen.coords?.lng != null
+    ? `${kitchen.coords.lat},${kitchen.coords.lng}`
+    : locationText || kitchen.name;
+  const mapsHref = mapsQuery
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}`
+    : "";
+  const formatBusinessTime = (value: unknown) => {
+    const time = /^(\d{1,2}):([0-5]\d)$/.exec(String(value ?? "").trim());
+    if (!time || Number(time[1]) > 23) return "";
+    const hour = Number(time[1]);
+    return `${hour % 12 || 12}:${time[2]} ${hour < 12 ? "AM" : "PM"}`;
+  };
+  const opensAt = formatBusinessTime(kitchen.openingTime);
+  const closesAt = formatBusinessTime(kitchen.closingTime);
+  const hoursText = opensAt && closesAt ? `${opensAt} – ${closesAt}` : "";
+  const shareKitchen = async () => {
+    const rawUrl = `${location.origin}/?kitchen=${encodeURIComponent(kitchen.id)}`;
+    const url = await auraShareUrl(rawUrl);
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: kitchen.name,
+          text: [kitchen.name, kitchen.cuisine || kitchen.tagline, "on Aura Liberia"]
+            .filter(Boolean)
+            .join(" — "),
+          url,
+        });
+      } else {
+        await navigator.clipboard.writeText(url);
+        toast("Kitchen link copied.");
+      }
+    } catch (e) {
+      if ((e as any)?.name !== "AbortError") toast("Could not share this kitchen.");
+    }
+  };
+  const hasContactMeta = Boolean(locationText || kitchen.phone || hoursText);
+  return (
+    <div className="a-kitchen-view">
+      <article className="a-kitchen-card">
+        <div
+          className={`a-kitchen-banner${isLogoOnlyBanner ? " is-logo-only" : coverImage ? " has-cover" : ""}`}
+        >
+          {coverImage ? (
+            <Photo src={coverImage} alt={kitchen.name} />
+          ) : logoImage ? (
+            <img
+              src={logoImage}
+              alt={kitchen.name}
+              className="a-kitchen-banner-logo"
+              loading="eager"
+              decoding="async"
+            />
+          ) : (
+            <div className="a-kitchen-banner-fallback" aria-hidden="true">
+              <UtensilsCrossed size={44} />
+            </div>
+          )}
+          <div className="a-kitchen-banner-actions">
+            <button
+              type="button"
+              className="a-kitchen-circle-btn"
+              onClick={onBack}
+              aria-label="Back to kitchens"
+            >
+              <ArrowLeft size={20} />
+            </button>
+            <button
+              type="button"
+              className="a-kitchen-circle-btn"
+              onClick={() => void shareKitchen()}
+              aria-label="Share kitchen"
+            >
+              <Share2 size={19} />
+            </button>
+          </div>
+        </div>
+        <div className={`a-kitchen-body${hasContactMeta ? " has-meta" : ""}`}>
+          <div className="a-kitchen-main">
+            <div className="a-kitchen-title-row">
+              {coverImage && logoImage && logoImage !== coverImage && !logoFailed && (
+                <img
+                  src={logoImage}
+                  alt={`${kitchen.name} logo`}
+                  className="a-kitchen-inline-logo"
+                  onError={() => setLogoFailed(true)}
+                />
+              )}
+              <div className="a-kitchen-title-copy">
+                <h1>{kitchen.name}</h1>
+                {(kitchen.cuisine || kitchen.tagline) && (
+                  <p className="a-kitchen-cuisine">
+                    {kitchen.cuisine || kitchen.tagline}
+                  </p>
+                )}
+              </div>
+            </div>
+            {kitchen.cuisine && kitchen.tagline && (
+              <p className="a-kitchen-tagline">{kitchen.tagline}</p>
+            )}
+            {kitchen.description && (
+              <p className="a-kitchen-tagline">{kitchen.description}</p>
+            )}
+            <div className="a-kitchen-pills">
+              <span className={`a-kitchen-pill ${isClosed ? "closed" : "open"}`}>
+                <Clock size={14} />
+                {isClosed ? "Closed" : "Open now"}
+              </span>
+              {rating > 0 && reviewsCount > 0 ? (
+                <span className="a-kitchen-pill rating">
+                  <Star size={14} fill="currentColor" />
+                  {rating.toFixed(1)} ({reviewsCount})
+                </span>
+              ) : (
+                <span className="a-kitchen-pill new">
+                  <UtensilsCrossed size={14} />
+                  New kitchen
+                </span>
+              )}
+              {Number(kitchen.deliveryFeeUsd) > 0 && (
+                <span className="a-kitchen-pill neutral">
+                  Delivery {money(Number(kitchen.deliveryFeeUsd))}
+                </span>
+              )}
+              {Number(kitchen.minOrderUsd) > 0 && (
+                <span className="a-kitchen-pill neutral">
+                  Min order {money(Number(kitchen.minOrderUsd))}
+                </span>
+              )}
+            </div>
+            {isClosed && (
+              <p className="a-kitchen-closed-note">
+                {opensAt ? `Opens at ${opensAt}` : "This kitchen is currently closed. You can still explore its menu."}
+              </p>
+            )}
+          </div>
+          {hasContactMeta && (
+            <aside className="a-kitchen-meta" aria-label="Kitchen location and contact">
+              {locationText &&
+                (mapsHref ? (
+                  <a
+                    href={mapsHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="a-kitchen-meta-row"
+                  >
+                    <MapPin size={17} />
+                    <span>{locationText}</span>
+                    <ChevronRight size={16} className="a-kitchen-meta-chevron" />
+                  </a>
+                ) : (
+                  <div className="a-kitchen-meta-row">
+                    <MapPin size={17} />
+                    <span>{locationText}</span>
+                  </div>
+                ))}
+              {kitchen.phone && (
+                <a
+                  href={`tel:${kitchen.phone}`}
+                  className="a-kitchen-meta-row phone"
+                >
+                  <Phone size={17} />
+                  <span>{kitchen.phone}</span>
+                </a>
+              )}
+              {hoursText && (
+                <div className="a-kitchen-meta-row">
+                  <Clock size={17} />
+                  <span>{hoursText}</span>
+                </div>
+              )}
+            </aside>
+          )}
+        </div>
+      </article>
+
+      <section className="a-kitchen-menu">
+        <div className="a-kitchen-menu-head">
+          <div>
+            <h2>Menu</h2>
+            {allKitchenItemsCount > 0 && (
+              <small>
+                {items.length} {items.length === 1 ? "dish" : "dishes"}
+              </small>
+            )}
+          </div>
+          <div className="a-kitchen-menu-tools">
+            {allKitchenItemsCount > 0 && (
+              <div className="a-search a-kitchen-search">
+                <Search size={18} />
+                <input
+                  aria-label={`Search ${kitchen.name} menu`}
+                  placeholder="Search this menu"
+                  value={query}
+                  onChange={(e) => onQuery(e.target.value)}
+                />
+              </div>
+            )}
+            <button
+              type="button"
+              className="a-icon"
+              aria-label="Refresh menu"
+              title="Refresh menu"
+              disabled={refreshing}
+              onClick={onRefresh}
+            >
+              <RefreshCw size={18} className={refreshing ? "spin" : ""} />
+            </button>
+          </div>
+        </div>
+
+        {allKitchenItemsCount > 0 && categories.length > 1 && (
+          <div className="a-chips">
+            <button
+              type="button"
+              className={!category ? "active" : ""}
+              onClick={() => onCategory("")}
+            >
+              All
+            </button>
+            {categories.map((c) => (
+              <button
+                type="button"
+                key={c}
+                className={category === c ? "active" : ""}
+                onClick={() => onCategory(c)}
+              >
+                {label(c)}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <Notice error={error} retry={onRefresh} />
+
+        {!query && !category && familiarItems.length > 0 && (
+          <section className="a-section">
+            <div className="a-section-heading">
+              <div>
+                <span className="a-eyebrow">INSPIRED BY YOUR PAST PICKS</span>
+                <h2>Your kind of meal</h2>
+              </div>
+            </div>
+            <div className="a-feature-row">
+              {familiarItems.map((r) => (
+                <button
+                  type="button"
+                  key={r.id}
+                  className="a-feature"
+                  onClick={() => onOpenItem(r)}
+                >
+                  <Photo src={imageOf(r)} alt={nameOf(r)} />
+                  <div>
+                    <small>
+                      {deal(r).active
+                        ? `SAVE ${money(deal(r).saving)}`
+                        : "PICKED FOR YOUR DAY"}
+                    </small>
+                    <h3>{nameOf(r)}</h3>
+                    <strong>
+                      {money(deal(r).price)}
+                      {period(r)}
+                    </strong>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {!query && !category && featuredItems.length > 0 && (
+          <section className="a-section">
+            <div className="a-section-heading">
+              <div>
+                <span className="a-eyebrow">CHEF HIGHLIGHTS</span>
+                <h2>Featured at {kitchen.name}</h2>
+              </div>
+            </div>
+            <div className="a-feature-row">
+              {featuredItems.map((r) => (
+                <button
+                  type="button"
+                  key={r.id}
+                  className="a-feature"
+                  onClick={() => onOpenItem(r)}
+                >
+                  <Photo src={imageOf(r)} alt={nameOf(r)} />
+                  <div>
+                    <small>
+                      {deal(r).active
+                        ? `SAVE ${money(deal(r).saving)}`
+                        : "FEATURED DISH"}
+                    </small>
+                    <h3>{nameOf(r)}</h3>
+                    <strong>
+                      {money(deal(r).price)}
+                      {period(r)}
+                    </strong>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {loading ? (
+          <Busy />
+        ) : allKitchenItemsCount === 0 ? (
+          <div className="a-kitchen-empty">
+            <span className="a-kitchen-empty-icon" aria-hidden="true">
+              <UtensilsCrossed size={30} />
+            </span>
+            <h3>No dishes available yet</h3>
+            <p>
+              Available dishes will appear here when the kitchen publishes its
+              menu.
+            </p>
+          </div>
+        ) : !items.length ? (
+          <Empty title="No dishes match your search">
+            <p>Try a different keyword or view all menu categories.</p>
+            <Button secondary onClick={onResetFilters}>
+              Reset filters
+            </Button>
+          </Empty>
+        ) : (
+          <div className="a-grid">
+            {items.map((r) => (
+              <ProductCard
+                key={r.id}
+                item={r}
+                kind="food"
+                hideFavorite
+                onOpen={() => onOpenItem(r)}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
 }
 function MerchantCard({
   merchant,
@@ -857,13 +1327,38 @@ export function ProductCard({
   hideFavorite?: boolean;
   onOpen: () => void;
 }) {
-  const { saved, toggleSaved } = usePlatform(),
+  const { add, openChat, saved, toggleSaved, toast } = usePlatform(),
     d = deal(item),
-    key = `${catalogs[kind]}:${item.id}`;
+    key = `${catalogs[kind]}:${item.id}`,
+    unavailable = item.isAvailable === false || item.inStock === false,
+    needsOptions =
+      kind === "lifestyle" &&
+      (item.availableSizes?.length > 0 || item.availableColors?.length > 0);
+  const handleQuickAction = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (kind === "food") {
+      onOpen();
+      return;
+    }
+    if (kind === "grocery" || kind === "lifestyle") {
+      if (unavailable) {
+        toast("This item is currently unavailable.");
+        return;
+      }
+      if (needsOptions) {
+        onOpen();
+        return;
+      }
+      void add({ item, kind, quantity: 1 });
+      return;
+    }
+    void openChat(kind, item.id);
+  };
   return (
     <article className="a-product">
       <div className="a-product-media">
         <button
+          type="button"
           onClick={onOpen}
           style={{ width: "100%", height: "100%" }}
           aria-label={`View ${nameOf(item)}`}
@@ -872,9 +1367,13 @@ export function ProductCard({
         </button>
         {!hideFavorite && (
           <button
+            type="button"
             className="a-icon"
             aria-label={saved.has(key) ? "Remove saved item" : "Save item"}
-            onClick={() => toggleSaved(catalogs[kind], item.id)}
+            onClick={(e) => {
+              e.stopPropagation();
+              void toggleSaved(catalogs[kind], item.id);
+            }}
           >
             <Heart
               size={19}
@@ -898,7 +1397,7 @@ export function ProductCard({
             item.categoryLabel ||
             item.category}
         </small>
-        <button onClick={onOpen} style={{ textAlign: "left" }}>
+        <button type="button" onClick={onOpen} style={{ textAlign: "left" }}>
           <h3>{nameOf(item)}</h3>
         </button>
         <div className="a-product-bottom">
@@ -908,12 +1407,17 @@ export function ProductCard({
             {d.active && <del>{money(d.original)}</del>}
           </div>
           <button
+            type="button"
             className="a-add"
-            onClick={onOpen}
+            onClick={handleQuickAction}
             aria-label={
-              ["food", "grocery", "lifestyle"].includes(kind)
+              kind === "food" || needsOptions
                 ? "Choose item options"
-                : "Contact owner"
+                : kind === "grocery"
+                  ? "Add to basket"
+                  : kind === "lifestyle"
+                    ? "Add to cart"
+                    : "Message owner"
             }
           >
             {["food", "grocery", "lifestyle"].includes(kind) ? (
@@ -927,6 +1431,40 @@ export function ProductCard({
     </article>
   );
 }
+const shoppingColorAliases: Record<string, string> = {
+  cream: "#fff1d2", charcoal: "#36454f", nude: "#d9ad91",
+  burgundy: "#800020", "rose gold": "#b76e79", "navy blue": "#000080",
+};
+
+function ShoppingVariantPicker({ label, options, value, onChange, swatches = false }: {
+  label: string;
+  options?: string[];
+  value: string;
+  onChange: (value: string) => void;
+  swatches?: boolean;
+}) {
+  const group = useId();
+  if (!options?.length) return null;
+  return <fieldset className="a-shop-variants">
+    <legend>{label}{swatches && value ? ` · ${value}` : ""}</legend>
+    <div className="a-shop-variant-options">
+      {Array.from(new Set(options)).map((option) => {
+        const key = option.trim().toLowerCase();
+        const candidate = shoppingColorAliases[key] || key.replace(/[\s-]/g, "");
+        const shade = swatches && (/^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(candidate) ||
+          /^[a-z]+$/.test(candidate) && !["inherit", "initial", "unset", "revert", "currentcolor", "transparent"].includes(candidate) &&
+          globalThis.CSS?.supports("color", candidate)) ? candidate : undefined;
+        return <label className="a-shop-variant" key={option} title={option}>
+          <input className="sr-only" type="radio" name={group} aria-label={option} checked={value === option} onChange={() => onChange(option)} />
+          <span className={shade ? "a-shop-swatch" : "a-shop-size"} style={shade ? { backgroundColor: shade } : undefined} aria-hidden="true">
+            {shade ? "" : option}
+          </span>
+        </label>;
+      })}
+    </div>
+  </fieldset>;
+}
+
 export function ItemDetail({
   item,
   kind,
@@ -945,7 +1483,7 @@ export function ItemDetail({
   const { add, toggleSaved, saved, openChat, toast } = usePlatform(),
     [qty, setQty] = useState(1),
     [addons, setAddons] = useState<string[]>([]),
-    [spice, setSpice] = useState(item.availableSpiceLevels?.[0] || "No Pepper"),
+    [spice, setSpice] = useState(item.availableSpiceLevels?.[0] || ""),
     [size, setSize] = useState(""),
     [color, setColor] = useState(""),
     [notes, setNotes] = useState("");
@@ -995,7 +1533,7 @@ export function ItemDetail({
     setSize("");
     setColor("");
     setNotes("");
-    setSpice(item.availableSpiceLevels?.[0] || "No Pepper");
+    setSpice(item.availableSpiceLevels?.[0] || "");
     try {
       document
         .querySelector(".a-dialog-body")
@@ -1037,7 +1575,7 @@ export function ItemDetail({
       kind,
       quantity: qty,
       addons,
-      spiceLevel: spice,
+      spiceLevel: item.availableSpiceLevels?.length ? spice : undefined,
       notes,
       size: size || undefined,
       color: color || undefined,
@@ -1064,7 +1602,28 @@ export function ItemDetail({
               </div>
             </div>
             <div className="a-row">
+              {["food", "grocery", "lifestyle"].includes(kind) && (
+                <button
+                  type="button"
+                  className="a-icon"
+                  aria-label={
+                    kind === "lifestyle"
+                      ? "Quick add to cart"
+                      : "Quick add to basket"
+                  }
+                  title={
+                    kind === "lifestyle" ? "Add to cart" : "Add to basket"
+                  }
+                  disabled={
+                    item.isAvailable === false || item.inStock === false
+                  }
+                  onClick={() => void addItem()}
+                >
+                  <ShoppingCart size={20} />
+                </button>
+              )}
               <button
+                type="button"
                 className="a-icon"
                 aria-label="Share item"
                 onClick={share}
@@ -1130,7 +1689,12 @@ export function ItemDetail({
           </dl>
           {["food", "grocery", "lifestyle"].includes(kind) && (
             <>
-              <div className="a-two">
+              {kind === "lifestyle" ? (
+                <div className="a-product-variants">
+                  <ShoppingVariantPicker label="Color" options={item.availableColors} value={color} onChange={setColor} swatches />
+                  <ShoppingVariantPicker label="Size" options={item.availableSizes} value={size} onChange={setSize} />
+                </div>
+              ) : <div className="a-two">
                 {item.availableSizes?.length > 0 && (
                   <Select
                     label="Size"
@@ -1147,7 +1711,7 @@ export function ItemDetail({
                     options={item.availableColors}
                   />
                 )}
-              </div>
+              </div>}
               {item.availableSpiceLevels?.length > 0 && (
                 <Select
                   label="Spice preference"
@@ -1183,7 +1747,15 @@ export function ItemDetail({
                   ))}
                 </div>
               )}
-              <Field label="Notes for the seller (optional)">
+              <Field
+                label={
+                  kind === "food"
+                    ? "Notes for the kitchen (optional)"
+                    : kind === "grocery"
+                      ? "Notes for the shop (optional)"
+                      : "Notes for the seller (optional)"
+                }
+              >
                 <textarea
                   maxLength={500}
                   rows={2}
@@ -1276,6 +1848,7 @@ export function ItemDetail({
               </strong>
               <small>
                 {shop?.neighborhood ||
+                  (kind !== "property" && contact.data?.businessLocation) ||
                   item.vendorLocation ||
                   item.neighborhood ||
                   item.location ||
