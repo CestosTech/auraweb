@@ -1087,13 +1087,42 @@ button.a-card .a-text-link {
 .a-feature h3 {
   color: #fff;
   font-size: 20px;
-  margin: 4px 0 2px;
+  margin: 0 0 4px;
   max-width: 260px;
 }
 .a-feature small {
   color: #cde2d4;
   font-size: 10px;
   letter-spacing: 1px;
+}
+.a-feature-price {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.a-feature-price strong {
+  font-size: 16px;
+  font-weight: 800;
+  color: #fff;
+}
+.a-feature-price del {
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.72);
+  text-decoration-thickness: 1.5px;
+}
+.a-feature-save {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: #c9ffdd;
+  background: rgba(7, 147, 82, 0.32);
+  border: 1px solid rgba(140, 229, 180, 0.35);
+  border-radius: 999px;
+  padding: 2px 8px;
+  line-height: 1.3;
+  align-self: center;
 }
 .a-merchant-card {
   position: relative;

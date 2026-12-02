@@ -426,21 +426,7 @@ export function Catalog({ kind }: { kind: Kind }) {
       </div>
       <div className="a-feature-row">
         {data.map((r) => (
-          <button key={r.id} className="a-feature" onClick={() => setDetail(r)}>
-            <Photo src={imageOf(r)} alt={nameOf(r)} />
-            <div>
-              <small>
-                {deal(r).active
-                  ? `SAVE ${money(deal(r).saving)}`
-                  : "PICKED FOR YOUR DAY"}
-              </small>
-              <h3>{nameOf(r)}</h3>
-              <strong>
-                {money(deal(r).price)}
-                {period(r)}
-              </strong>
-            </div>
-          </button>
+          <FeatureCard key={r.id} item={r} onOpen={() => setDetail(r)} />
         ))}
       </div>
     </section>
@@ -1257,22 +1243,7 @@ function KitchenStorefront({
             </div>
             <div className="a-feature-row">
               {kitchenSalesRow.map((r) => (
-                <button
-                  type="button"
-                  key={r.id}
-                  className="a-feature"
-                  onClick={() => onOpenItem(r)}
-                >
-                  <Photo src={imageOf(r)} alt={nameOf(r)} />
-                  <div>
-                    <small>{`SAVE ${money(deal(r).saving)}`}</small>
-                    <h3>{nameOf(r)}</h3>
-                    <strong>
-                      {money(deal(r).price)}
-                      {period(r)}
-                    </strong>
-                  </div>
-                </button>
+                <FeatureCard key={r.id} item={r} onOpen={() => onOpenItem(r)} />
               ))}
             </div>
           </section>
@@ -1288,26 +1259,7 @@ function KitchenStorefront({
             </div>
             <div className="a-feature-row">
               {kitchenFamiliarRow.map((r) => (
-                <button
-                  type="button"
-                  key={r.id}
-                  className="a-feature"
-                  onClick={() => onOpenItem(r)}
-                >
-                  <Photo src={imageOf(r)} alt={nameOf(r)} />
-                  <div>
-                    <small>
-                      {deal(r).active
-                        ? `SAVE ${money(deal(r).saving)}`
-                        : "PICKED FOR YOUR DAY"}
-                    </small>
-                    <h3>{nameOf(r)}</h3>
-                    <strong>
-                      {money(deal(r).price)}
-                      {period(r)}
-                    </strong>
-                  </div>
-                </button>
+                <FeatureCard key={r.id} item={r} onOpen={() => onOpenItem(r)} />
               ))}
             </div>
           </section>
@@ -1323,26 +1275,7 @@ function KitchenStorefront({
             </div>
             <div className="a-feature-row">
               {kitchenFeaturedRow.map((r) => (
-                <button
-                  type="button"
-                  key={r.id}
-                  className="a-feature"
-                  onClick={() => onOpenItem(r)}
-                >
-                  <Photo src={imageOf(r)} alt={nameOf(r)} />
-                  <div>
-                    <small>
-                      {deal(r).active
-                        ? `SAVE ${money(deal(r).saving)}`
-                        : "FEATURED DISH"}
-                    </small>
-                    <h3>{nameOf(r)}</h3>
-                    <strong>
-                      {money(deal(r).price)}
-                      {period(r)}
-                    </strong>
-                  </div>
-                </button>
+                <FeatureCard key={r.id} item={r} onOpen={() => onOpenItem(r)} />
               ))}
             </div>
           </section>
@@ -1419,6 +1352,36 @@ function MerchantCard({
     </button>
   );
 }
+function FeatureCard({
+  item,
+  onOpen,
+}: {
+  item: Row;
+  onOpen: () => void;
+}) {
+  const d = deal(item);
+  return (
+    <button type="button" className="a-feature" onClick={onOpen}>
+      <Photo src={imageOf(item)} alt={nameOf(item)} />
+      <div>
+        <h3>{nameOf(item)}</h3>
+        <div className="a-feature-price">
+          <strong>
+            {money(d.price)}
+            {period(item)}
+          </strong>
+          {d.active && (
+            <>
+              <del>{money(d.original)}</del>
+              <span className="a-feature-save">Save {money(d.saving)}</span>
+            </>
+          )}
+        </div>
+      </div>
+    </button>
+  );
+}
+
 export function ProductCard({
   item,
   kind,
