@@ -36,6 +36,7 @@ import { OrderDetail } from "./Commerce";
 import { TablesEditor } from "./Tables";
 import { businessShareUrl } from "./share";
 import { DeliveryFeesEditor } from "./Pricing";
+import { FleetCommand } from "./Fleet";
 
 function BusinessShareButton({ kind, id }: { kind: string; id: string }) {
   const { toast } = usePlatform();
@@ -490,13 +491,13 @@ function CommerceWorkspace({
               </div>
             )}
             <div className="a-tabs">
-              {["orders", "menu", "riders", "team"].map((v) => (
+              {["orders", "menu", "fleet", "riders", "team"].map((v) => (
                 <button
                   key={v}
                   className={tab === v ? "active" : ""}
                   onClick={() => setTab(v)}
                 >
-                  {v === "menu" ? (grocery ? "Products" : "Menu") : label(v)}
+                  {v === "menu" ? (grocery ? "Products" : "Menu") : v === "fleet" ? "Live fleet" : label(v)}
                 </button>
               ))}
             </div>
@@ -578,6 +579,10 @@ function CommerceWorkspace({
                   />
                 )}
               </>
+            )}
+            {tab === "fleet" && (
+              // Command center: every rider live on a map.
+              <FleetCommand businessId={id} canAssign={!!data.canManage} />
             )}
             {tab === "riders" && (
               <>
