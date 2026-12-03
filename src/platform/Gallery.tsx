@@ -2,7 +2,13 @@ import React, { useEffect, useRef, useState } from "react";
 import { Volume2, VolumeX, Play, Pause, LoaderCircle } from "lucide-react";
 import { Dialog, Photo } from "./ui";
 import { Row } from "./model";
-export function Gallery({ item }: { item: Row }) {
+export function Gallery({
+  item,
+  fit = "cover",
+}: {
+  item: Row;
+  fit?: "cover" | "contain";
+}) {
   const [full, setFull] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -27,12 +33,13 @@ export function Gallery({ item }: { item: Row }) {
     setIndex(clamped);
     el.scrollTo?.({ left: el.clientWidth * clamped, behavior: "smooth" });
   };
+  const contain = fit === "contain";
   return (
     <>
       <div className="a-gallery-wrap">
         <div
           ref={trackRef}
-          className="a-gallery"
+          className={`a-gallery${contain ? " is-contain" : ""}${media.length <= 1 ? " is-single" : ""}`}
           onScroll={(e) => {
             const el = e.currentTarget;
             if (el.clientWidth > 0) {
@@ -43,10 +50,11 @@ export function Gallery({ item }: { item: Row }) {
           {media.length ? (
             media.map((m: any, i: number) =>
               m.video ? (
-                <GalleryVideo key={m.url} src={m.url} />
+                <GalleryVideo key={m.url} src={m.url} contain={contain} />
               ) : (
                 <button
                   key={m.url}
+                  type="button"
                   onClick={() => setFull(m.url)}
                   aria-label={`View image ${i + 1} full screen`}
                 >
@@ -55,7 +63,7 @@ export function Gallery({ item }: { item: Row }) {
               ),
             )
           ) : (
-            <button>
+            <button type="button">
               <Photo alt="No item photos yet" />
             </button>
           )}
@@ -90,7 +98,13 @@ export function Gallery({ item }: { item: Row }) {
     </>
   );
 }
-function GalleryVideo({ src }: { src: string }) {
+function GalleryVideo({
+  src,
+  contain = false,
+}: {
+  src: string;
+  contain?: boolean;
+}) {
   const ref = useRef<HTMLVideoElement>(null);
   const [muted, setMuted] = useState(true),
     [playing, setPlaying] = useState(false),
@@ -115,7 +129,8 @@ function GalleryVideo({ src }: { src: string }) {
         position: "relative",
         flex: "0 0 100%",
         scrollSnapAlign: "center",
-        height: "min(52dvh,460px)",
+        height: contain ? "min(72dvh, 640px)" : "min(52dvh,460px)",
+        background: contain ? "#111613" : undefined,
       }}
     >
       <video
@@ -125,7 +140,11 @@ function GalleryVideo({ src }: { src: string }) {
         preload="none"
         muted={muted}
         loop
-        style={{ width: "100%", height: "100%", objectFit: "cover" }}
+        style={{
+          width: "100%",
+          height: "100%",
+          objectFit: contain ? "contain" : "cover",
+        }}
         onWaiting={() => setLoading(true)}
         onCanPlay={() => setLoading(false)}
         onPlay={() => setPlaying(true)}

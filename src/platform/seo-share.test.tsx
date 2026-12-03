@@ -18,6 +18,7 @@ vi.mock("../context/AuthContext", () => ({
 
 vi.mock("./Location", () => ({
   LocationDialog: () => null,
+  RouteDirectionsDialog: () => null,
 }));
 
 const platformValue = {

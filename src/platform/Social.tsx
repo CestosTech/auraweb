@@ -1,16 +1,26 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
+  Briefcase,
   Calendar,
+  GraduationCap,
+  Heart,
   MapPin,
+  Music,
+  Palette,
+  PartyPopper,
   Plus,
   Search,
   SlidersHorizontal,
+  Sparkles,
+  Sun,
+  Trophy,
   Users,
   MessageCircle,
   ThumbsUp,
   ThumbsDown,
   Send,
+  Wrench,
   X,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
@@ -33,7 +43,7 @@ import {
 } from "./ui";
 import { Gallery } from "./Gallery";
 import { MediaEditor, DateTimeField } from "./EditorFields";
-import { LocationDialog, SmallMap } from "./Location";
+import { LocationDialog, RouteDirectionsDialog, SmallMap } from "./Location";
 const contentAgreement = { accepted: true, version: "2026-11-24" };
 const publishingRules = "Share useful, accurate information. No offensive or hateful content, harassment, political content or campaigning, sexual content or nudity, alcohol-related content (including promotion or sales), illegal activity, scams or spam. This applies to text, images, videos, links and replies. Only upload material you have permission to share. Violations may be rejected or removed.";
 const date = (n: number) =>
@@ -41,6 +51,110 @@ const date = (n: number) =>
     dateStyle: "medium",
     timeStyle: "short",
   });
+type EventThemeId =
+  | "celebration"
+  | "music"
+  | "arts"
+  | "business"
+  | "workshop"
+  | "sports"
+  | "education"
+  | "faith"
+  | "community";
+type EventTheme = {
+  id: EventThemeId;
+  badge: string;
+  confetti?: boolean;
+};
+const EVENT_THEMES: Record<EventThemeId, EventTheme> = {
+  celebration: { id: "celebration", badge: "Celebration", confetti: true },
+  music: { id: "music", badge: "Music & Live" },
+  arts: { id: "arts", badge: "Arts & Culture" },
+  business: { id: "business", badge: "Business" },
+  workshop: { id: "workshop", badge: "Workshop" },
+  sports: { id: "sports", badge: "Sports & Active" },
+  education: { id: "education", badge: "Education" },
+  faith: { id: "faith", badge: "Faith & Fellowship" },
+  community: { id: "community", badge: "Community" },
+};
+function resolveEventTheme(item: Row): EventTheme {
+  const cat = String(item.category || "").toLowerCase();
+  const hay = `${cat} ${String(item.title || "").toLowerCase()}`;
+  if (
+    /party|celebrat|birthday|festival|gala|fiesta|carnival|brunch|nightlife|afterparty|launch|bash|mixer|cocktail|wedding|anniversary/.test(
+      hay,
+    )
+  )
+    return EVENT_THEMES.celebration;
+  if (/music|concert|dj|afrobeats|live show|band|karaoke|jam/.test(hay))
+    return EVENT_THEMES.music;
+  if (/art|fashion|exhibition|gallery|runway|film|theatre|design|craft/.test(hay))
+    return EVENT_THEMES.arts;
+  if (
+    /sport|fitness|football|soccer|basketball|marathon|run|tournament|yoga|match/.test(
+      hay,
+    )
+  )
+    return EVENT_THEMES.sports;
+  if (/workshop|bootcamp|masterclass|hackathon|training|studio/.test(hay))
+    return EVENT_THEMES.workshop;
+  if (
+    /business|summit|conference|networking|startup|expo|forum|entrepreneur/.test(
+      hay,
+    )
+  )
+    return EVENT_THEMES.business;
+  if (/education|seminar|lecture|graduation|school|study|class|book/.test(hay))
+    return EVENT_THEMES.education;
+  if (/faith|church|worship|prayer|gospel|fellowship|revival|ministry/.test(hay))
+    return EVENT_THEMES.faith;
+  return EVENT_THEMES.community;
+}
+function EventThemeIcon({ id, size = 15 }: { id: EventThemeId; size?: number }) {
+  switch (id) {
+    case "celebration":
+      return <PartyPopper size={size} />;
+    case "music":
+      return <Music size={size} />;
+    case "arts":
+      return <Palette size={size} />;
+    case "business":
+      return <Briefcase size={size} />;
+    case "workshop":
+      return <Wrench size={size} />;
+    case "sports":
+      return <Trophy size={size} />;
+    case "education":
+      return <GraduationCap size={size} />;
+    case "faith":
+      return <Sun size={size} />;
+    default:
+      return <Sparkles size={size} />;
+  }
+}
+function eventTimingPill(
+  startsAt?: number,
+  endsAt?: number,
+): { label: string; live?: boolean; past?: boolean } | null {
+  const start = Number(startsAt);
+  const end = Number(endsAt || startsAt);
+  if (!Number.isFinite(start) || start <= 0) return null;
+  const now = Date.now();
+  if (now >= start && now <= end) return { label: "Happening now", live: true };
+  if (now > end) return { label: "Past event", past: true };
+  const diffHours = Math.round((start - now) / 3600000);
+  if (diffHours < 1) return { label: "Starting soon", live: true };
+  if (diffHours < 24) return { label: `In ${diffHours}h` };
+  const diffDays = Math.ceil((start - now) / 86400000);
+  if (diffDays === 1) return { label: "Tomorrow" };
+  if (diffDays <= 30) return { label: `In ${diffDays} days` };
+  return {
+    label: new Date(start).toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+    }),
+  };
+}
 const commentText = (value: string) => value.split(/(https?:\/\/[^\s]+)/g).map((part, index) => /^https?:\/\//i.test(part)
   ? <a key={index} href={part.replace(/[),.!?]+$/, "")} target="_blank" rel="noopener noreferrer" onClick={(event) => event.stopPropagation()}>{part}</a>
   : <React.Fragment key={index}>{part}</React.Fragment>);
@@ -612,52 +726,119 @@ function SocialDetail({ events, id }: { events: boolean; id: string }) {
         <Notice error={detail.error} retry={detail.reload} />
       </section>
     );
+  const eventTheme = events ? resolveEventTheme(r) : null;
+  const timing = events ? eventTimingPill(r.startsAt, r.endsAt) : null;
+  const capacityPct =
+    events && Number(r.capacity) > 0
+      ? Math.min(100, Math.round((Number(r.registrationCount || 0) / Number(r.capacity)) * 100))
+      : null;
   return (
-    <section className="a-page narrow">
-      <button
-        className="a-icon a-back-btn"
-        aria-label={`Back to ${events ? "Events" : "Community"}`}
-        onClick={() => go("/" + (events ? "events" : "community"))}
-      >
-        <ArrowLeft size={20} />
-      </button>
-      <Gallery item={r} />
-      <h1>{r.title}</h1>
-      <p>By {r.organizerName}</p>
-      {events && (
-        <div className="a-card a-event-meta">
-          <div className="a-meta-row">
-            <Calendar size={17} />
-            <div>
-              <strong>{date(r.startsAt)}</strong>
-              <small>
-                Until {date(r.endsAt)} · {r.timeZone}
-              </small>
-            </div>
-          </div>
-          {(r.venue || eventCoords) && (
-            <button
-              type="button"
-              className="a-meta-row"
-              style={{ width: "100%", border: 0, padding: 0, background: "transparent", color: "inherit", font: "inherit", textAlign: "left", cursor: "pointer" }}
-              onClick={() => setEventLocationOpen(true)}
-              aria-label={`View ${r.venue || "event location"} on a map`}
-            >
-              <MapPin size={17} />
-              <span style={{ flex: 1 }}>{r.venue || "View event location"}</span>
-              <small>View map</small>
-            </button>
-          )}
-          {r.capacity && (
-            <div className="a-meta-row">
-              <Users size={17} />
-              <span>
-                {r.registrationCount} / {r.capacity} registrations
-              </span>
+    <section
+      className={`a-page narrow${eventTheme ? " a-event-themed" : ""}`}
+      data-event-theme={eventTheme?.id}
+    >
+      {eventTheme && (
+        <div className="a-event-atmosphere" aria-hidden="true">
+          <div className="a-event-glow" />
+          <div className="a-event-pattern" />
+          {eventTheme.confetti && (
+            <div className="a-event-confetti">
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
             </div>
           )}
         </div>
       )}
+      <div className="a-event-detail-inner">
+        <div className="a-event-topbar">
+          <button
+            className="a-icon a-back-btn"
+            aria-label={`Back to ${events ? "Events" : "Community"}`}
+            onClick={() => go("/" + (events ? "events" : "community"))}
+          >
+            <ArrowLeft size={20} />
+          </button>
+          {eventTheme && (
+            <div className="a-event-badges">
+              <span className="a-event-vibe-pill">
+                <EventThemeIcon id={eventTheme.id} size={14} />
+                {r.category || eventTheme.badge}
+              </span>
+              {timing && (
+                <span
+                  className={`a-event-time-pill${timing.live ? " live" : ""}${timing.past ? " past" : ""}`}
+                >
+                  {timing.live && <i aria-hidden="true" />}
+                  {timing.label}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+        <div className={eventTheme ? "a-event-gallery-frame" : undefined}>
+          <Gallery item={r} fit="contain" />
+        </div>
+        <h1 className={eventTheme ? "a-event-title" : undefined}>{r.title}</h1>
+        <p className="a-event-organizer">By {r.organizerName}</p>
+        {events && (
+          <div className="a-card a-event-meta">
+            <div className="a-meta-row">
+              <span className="a-event-meta-icon">
+                <Calendar size={17} />
+              </span>
+              <div>
+                <strong>{date(r.startsAt)}</strong>
+                <small>
+                  Until {date(r.endsAt)} · {r.timeZone}
+                </small>
+              </div>
+            </div>
+            {(r.venue || eventCoords) && (
+              <button
+                type="button"
+                className="a-meta-row a-event-venue-btn"
+                onClick={() => setEventLocationOpen(true)}
+                aria-label={`View ${r.venue || "event location"} on a map`}
+              >
+                <span className="a-event-meta-icon">
+                  <MapPin size={17} />
+                </span>
+                <span style={{ flex: 1 }}>
+                  <strong>{r.venue || "View event location"}</strong>
+                  <small>Tap to open map</small>
+                </span>
+                <span className="a-event-map-link">Map</span>
+              </button>
+            )}
+            {r.capacity && (
+              <div className="a-meta-row">
+                <span className="a-event-meta-icon">
+                  <Users size={17} />
+                </span>
+                <div style={{ flex: 1 }}>
+                  <strong>
+                    {r.registrationCount} / {r.capacity} registrations
+                  </strong>
+                  {capacityPct !== null && (
+                    <div className="a-event-capacity-bar" aria-hidden="true">
+                      <span style={{ width: `${capacityPct}%` }} />
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       <MarkdownText text={r.description} />
       {r.status !== "approved" && (
         <p className="a-warning">
@@ -739,10 +920,18 @@ function SocialDetail({ events, id }: { events: boolean; id: string }) {
             </Button>
             <Button
               secondary
+              className={`a-like-btn${state.data?.liked ? " liked" : ""}`}
+              aria-pressed={Boolean(state.data?.liked)}
+              aria-label={`${state.data?.liked ? "Unlike" : "Like"} (${r.likes || 0})`}
               disabled={busy}
               onClick={() => act("like", { liked: !state.data?.liked })}
             >
-              ♥ {r.likes || 0}
+              <Heart
+                size={19}
+                strokeWidth={2.2}
+                fill={state.data?.liked ? "currentColor" : "none"}
+              />
+              <span className="a-like-count">{r.likes || 0}</span>
             </Button>
             {!own && (
               <Button
@@ -765,7 +954,7 @@ function SocialDetail({ events, id }: { events: boolean; id: string }) {
       </div>
       <Notice error={error} />
       {events && r.status === "approved" && (
-        <div className="a-section a-card">
+        <div className="a-section a-card a-event-reg-card">
           {state.data?.registration?.status === "registered" ? (
             <>
               <h3>You are registered</h3>
@@ -906,24 +1095,16 @@ function SocialDetail({ events, id }: { events: boolean; id: string }) {
           ))}
         </Dialog>
       )}
-      {eventLocationOpen && (eventCoords ? (
-        <Dialog title="Event location" onClose={() => setEventLocationOpen(false)}>
-          <SmallMap
-            markers={[{ id: "event-venue", name: r.venue || r.title, coords: eventCoords }]}
-            height={380}
-          />
-          <p>{r.venue}</p>
-        </Dialog>
-      ) : (
-        <LocationDialog
-          title="Find event location"
-          initial={{ address: r.venue, area: r.neighborhood, coords: null }}
-          initialSearch={String(r.venue || "")}
-          autoLocate={false}
+      {eventLocationOpen && (
+        <RouteDirectionsDialog
+          title="Event directions"
+          destinationName={r.title}
+          destinationAddress={r.venue || r.neighborhood || ""}
+          destinationCoords={eventCoords}
           onClose={() => setEventLocationOpen(false)}
-          onChoose={() => setEventLocationOpen(false)}
         />
-      ))}
+      )}
+      </div>
     </section>
   );
 }
@@ -1134,13 +1315,13 @@ function SocialEditor({
           options={
             events
               ? [
-                  "Community",
+                  "Party & Celebration",
                   "Music",
-                  
+                  "Arts",
+                  "Community",
                   "Business",
                   "Workshop",
                   "Sports",
-                  "Arts",
                   "Education",
                   "Faith",
                 ]
@@ -1531,7 +1712,7 @@ export function SocialModeration({ onClose, initialTab = "events" }: { onClose: 
           }}
           wide
         >
-          <Gallery item={selected} />
+          <Gallery item={selected} fit="contain" />
           <h2>{selected.title}</h2>
           <MarkdownText text={selected.description} />
           {tab === "events" && (

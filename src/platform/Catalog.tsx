@@ -16,6 +16,7 @@ import {
   Bookmark,
   ShoppingBasket,
   MapPin,
+  Navigation,
   ArrowLeft,
   ArrowRight,
   Clock,
@@ -56,6 +57,7 @@ import {
 } from "./ui";
 import { Gallery } from "./Gallery";
 import { CartSheet } from "./Commerce";
+import { RouteDirectionsDialog } from "./Location";
 const merchantOf = (r: Row, k: Kind) =>
   k === "food"
     ? r.restaurantId
@@ -417,17 +419,30 @@ export function Catalog({ kind }: { kind: Kind }) {
   const count = cart
     .filter((l) => l.kind === kind)
     .reduce((n, l) => n + l.quantity, 0);
-  const row = (data: Row[], heading: string, eyebrow: string) => (
+  const row = (
+    data: Row[],
+    heading?: string,
+    eyebrow?: string,
+    clean = false,
+  ) => (
     <section className="a-section">
-      <div className="a-section-heading">
-        <div>
-          <span className="a-eyebrow">{eyebrow}</span>
-          <h2>{heading}</h2>
+      {(heading || eyebrow) && (
+        <div className="a-section-heading">
+          <div>
+            {eyebrow && <span className="a-eyebrow">{eyebrow}</span>}
+            {heading && <h2>{heading}</h2>}
+          </div>
         </div>
-      </div>
-      <div className="a-feature-row">
+      )}
+      <div className={`a-feature-row${clean ? " is-clean" : ""}`}>
         {data.map((r) => (
-          <FeatureCard key={r.id} item={r} onOpen={() => setDetail(r)} />
+          <FeatureCard
+            key={r.id}
+            item={r}
+            clean={clean}
+            portrait={clean && kind === "lifestyle"}
+            onOpen={() => setDetail(r)}
+          />
         ))}
       </div>
     </section>
@@ -459,7 +474,10 @@ export function Catalog({ kind }: { kind: Kind }) {
   const salesRow = tab === "shopping" ? claimUnique(sales) : [];
   const familiarRow = tab === "shopping" ? claimUnique(familiarItems) : [];
   const remainingSpotlight = spotlightPool.filter((r) => !shownIds.has(r.id));
-  const spotlightLimit = Math.min(10, Math.max(0, remainingSpotlight.length - 4));
+  const spotlightLimit = Math.min(
+    kind === "food" ? 10 : 6,
+    Math.max(0, remainingSpotlight.length - 4),
+  );
   const spotlightRow =
     tab === "shopping" && !bfRow.length && spotlightLimit > 0
       ? claimUnique(remainingSpotlight.slice(0, spotlightLimit))
@@ -540,13 +558,15 @@ export function Catalog({ kind }: { kind: Kind }) {
             {tab === "shopping" &&
               !bfRow.length &&
               spotlightRow.length > 0 &&
-              row(
-                spotlightRow,
-                kind === "food" ? "Popular dishes" : "In the spotlight",
-                kind === "food"
-                  ? "FROM LOCAL KITCHENS"
-                  : "SOMETHING WORTH A LOOK",
-              )}
+              (kind === "food" ? (
+                row(spotlightRow, "Popular dishes", "FROM LOCAL KITCHENS")
+              ) : (
+                <SpotlightHero
+                  items={spotlightRow}
+                  kind={kind}
+                  onOpen={(r) => setDetail(r)}
+                />
+              ))}
             {tab === "shopping" &&
               salesRow.length > 0 &&
               row(salesRow, "On sale today", "A LITTLE MORE VALUE")}
@@ -1055,6 +1075,7 @@ function KitchenStorefront({
 }) {
   const { toast } = usePlatform();
   const [logoFailed, setLogoFailed] = useState(false);
+  const [directionsOpen, setDirectionsOpen] = useState(false);
   useEffect(() => setLogoFailed(false), [kitchen.id, kitchen.logoImage]);
   const coverImage = String(kitchen.heroImage || "").trim();
   const logoImage = String(kitchen.logoImage || "").trim();
@@ -1255,24 +1276,18 @@ function KitchenStorefront({
           </div>
           {hasContactMeta && (
             <aside className="a-kitchen-meta" aria-label="Kitchen location and contact">
-              {locationText &&
-                (mapsHref ? (
-                  <a
-                    href={mapsHref}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="a-kitchen-meta-row"
-                  >
-                    <MapPin size={17} />
-                    <span>{locationText}</span>
-                    <ChevronRight size={16} className="a-kitchen-meta-chevron" />
-                  </a>
-                ) : (
-                  <div className="a-kitchen-meta-row">
-                    <MapPin size={17} />
-                    <span>{locationText}</span>
-                  </div>
-                ))}
+              {locationText && (
+                <button
+                  type="button"
+                  onClick={() => setDirectionsOpen(true)}
+                  className="a-kitchen-meta-row a-kitchen-meta-btn"
+                  aria-label={`Get directions to ${kitchen.name}`}
+                >
+                  <MapPin size={17} />
+                  <span>{locationText}</span>
+                  <ChevronRight size={16} className="a-kitchen-meta-chevron" />
+                </button>
+              )}
               {kitchen.phone && (
                 <a
                   href={`tel:${kitchen.phone}`}
@@ -1444,6 +1459,15 @@ function KitchenStorefront({
           </div>
         ) : null}
       </section>
+      {directionsOpen && (
+        <RouteDirectionsDialog
+          title="Kitchen directions"
+          destinationName={kitchen.name}
+          destinationAddress={locationText}
+          destinationCoords={kitchen.coords || null}
+          onClose={() => setDirectionsOpen(false)}
+        />
+      )}
     </div>
   );
 }
@@ -1481,14 +1505,227 @@ function MerchantCard({
     </button>
   );
 }
+function SpotlightHero({
+  items,
+  kind,
+  onOpen,
+}: {
+  items: Row[];
+  kind: Kind;
+  onOpen: (item: Row) => void;
+}) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(0);
+  useEffect(() => {
+    setIndex(0);
+    trackRef.current?.scrollTo({ left: 0, behavior: "auto" });
+  }, [items.length, kind]);
+  const jumpTo = (next: number) => {
+    const el = trackRef.current;
+    if (!el || !items.length) return;
+    const clamped = (next + items.length) % items.length;
+    setIndex(clamped);
+    el.scrollTo({ left: clamped * el.clientWidth, behavior: "smooth" });
+  };
+  const onScroll = () => {
+    const el = trackRef.current;
+    if (!el || !el.clientWidth) return;
+    const next = Math.round(el.scrollLeft / el.clientWidth);
+    if (next !== index && next >= 0 && next < items.length) setIndex(next);
+  };
+  return (
+    <section className="a-hero-spotlight" aria-label="Featured items">
+      <div className="a-hero-frame">
+        <div
+          ref={trackRef}
+          className="a-hero-track"
+          onScroll={onScroll}
+        >
+          {items.map((item) => {
+            const d = deal(item);
+            const discountPct =
+              d.active && d.original > 0
+                ? Math.round((d.saving / d.original) * 100)
+                : 0;
+            const kicker = [
+              item.categoryLabel || (item.category ? label(item.category) : ""),
+              item.businessName ||
+                item.vendorName ||
+                item.supermarketName ||
+                item.neighborhood ||
+                "",
+            ]
+              .filter(Boolean)
+              .slice(0, 2)
+              .join(" · ");
+            const colors: string[] =
+              kind === "lifestyle" && Array.isArray(item.availableColors)
+                ? Array.from(new Set(item.availableColors.filter(Boolean)))
+                : [];
+            const swatches = colors
+              .map((c) => ({ label: c, shade: resolveColorShade(c) }))
+              .filter((c) => Boolean(c.shade));
+            const sizes: string[] =
+              kind === "lifestyle" && Array.isArray(item.availableSizes)
+                ? Array.from(new Set(item.availableSizes.filter(Boolean)))
+                : [];
+            return (
+              <div key={item.id} className="a-hero-slide">
+                <button
+                  type="button"
+                  className="a-hero-card"
+                  onClick={() => onOpen(item)}
+                >
+                  <div className="a-hero-media">
+                    <Photo
+                      src={imageOf(item)}
+                      alt={nameOf(item)}
+                      className="a-hero-media-img"
+                    />
+                  </div>
+                  <div className="a-hero-copy">
+                    <div className="a-hero-pills">
+                      {kicker && <span className="a-hero-kicker">{kicker}</span>}
+                      {d.active && (
+                        <span className="a-hero-deal">
+                          {d.blackFriday
+                            ? "Black Friday"
+                            : discountPct > 0
+                              ? `-${discountPct}% OFF`
+                              : `Save ${money(d.saving)}`}
+                        </span>
+                      )}
+                    </div>
+                    <h3>{nameOf(item)}</h3>
+                    {item.description && (
+                      <p className="a-hero-desc">{item.description}</p>
+                    )}
+                    {(swatches.length > 0 || sizes.length > 0) && (
+                      <div className="a-hero-variants">
+                        {swatches.length > 0 && (
+                          <span className="a-mini-swatches">
+                            {swatches.slice(0, 5).map((c) => (
+                              <span
+                                key={c.label}
+                                className="a-mini-swatch"
+                                style={{ backgroundColor: c.shade }}
+                                title={c.label}
+                              />
+                            ))}
+                            {swatches.length > 5 && (
+                              <span className="a-mini-more">
+                                +{swatches.length - 5}
+                              </span>
+                            )}
+                          </span>
+                        )}
+                        {sizes.length > 0 && (
+                          <span className="a-mini-sizes">
+                            {sizes.length <= 4
+                              ? sizes.join(" · ")
+                              : `${sizes.length} sizes`}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    <div className="a-hero-footer">
+                      <div className={`a-price a-hero-price${d.active ? " is-sale" : ""}`}>
+                        {money(d.price)}
+                        {period(item)}
+                        {d.active && <del>{money(d.original)}</del>}
+                      </div>
+                      <span className="a-hero-cta">
+                        Shop now <ArrowRight size={16} />
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      {items.length > 1 && (
+        <div className="a-hero-controls">
+          <button
+            type="button"
+            className="a-hero-nav"
+            aria-label="Previous featured item"
+            onClick={() => jumpTo(index - 1)}
+          >
+            <ArrowLeft size={16} />
+          </button>
+          <div className="a-hero-dots" role="tablist" aria-label="Featured slides">
+            {items.map((item, i) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={i === index}
+                aria-label={`View featured item ${i + 1}: ${nameOf(item)}`}
+                className={i === index ? "active" : ""}
+                onClick={() => jumpTo(i)}
+              />
+            ))}
+          </div>
+          <button
+            type="button"
+            className="a-hero-nav"
+            aria-label="Next featured item"
+            onClick={() => jumpTo(index + 1)}
+          >
+            <ArrowRight size={16} />
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function FeatureCard({
   item,
+  clean = false,
+  portrait = false,
   onOpen,
 }: {
   item: Row;
+  clean?: boolean;
+  portrait?: boolean;
   onOpen: () => void;
 }) {
   const d = deal(item);
+  const discountPct =
+    d.active && d.original > 0 ? Math.round((d.saving / d.original) * 100) : 0;
+  if (clean) {
+    return (
+      <button
+        type="button"
+        className={`a-feature-clean${portrait ? " is-portrait" : ""}`}
+        onClick={onOpen}
+      >
+        <div className="a-feature-clean-media">
+          <Photo src={imageOf(item)} alt={nameOf(item)} />
+          {d.active && (
+            <span className="a-product-tag sale">
+              {d.blackFriday
+                ? "Black Friday"
+                : discountPct > 0
+                  ? `-${discountPct}%`
+                  : `Save ${money(d.saving)}`}
+            </span>
+          )}
+        </div>
+        <div className="a-feature-clean-body">
+          <h3>{nameOf(item)}</h3>
+          <div className={`a-price${d.active ? " is-sale" : ""}`}>
+            {money(d.price)}
+            {period(item)}
+            {d.active && <del>{money(d.original)}</del>}
+          </div>
+        </div>
+      </button>
+    );
+  }
   return (
     <button type="button" className="a-feature" onClick={onOpen}>
       <Photo src={imageOf(item)} alt={nameOf(item)} />
@@ -1791,7 +2028,8 @@ export function ItemDetail({
     [spice, setSpice] = useState(item.availableSpiceLevels?.[0] || ""),
     [size, setSize] = useState(""),
     [color, setColor] = useState(""),
-    [notes, setNotes] = useState("");
+    [notes, setNotes] = useState(""),
+    [directionsOpen, setDirectionsOpen] = useState(false);
   const contact = useRemote(
       ["property", "motor", "lifestyle"].includes(kind)
         ? `/v1/listings/${kind}/${item.id}/contact`
@@ -2134,33 +2372,70 @@ export function ItemDetail({
                 )}
             </>
           )}
-          <div className="a-detail-vendor">
-            <Photo
-              src={item.businessImage || shop?.heroImage || ""}
-              alt="Business profile"
-            />
-            <div>
-              <small>
-                FROM YOUR LOCAL {kind === "food" ? "KITCHEN" : "SELLER"}
-              </small>
-              <strong>
-                {item.businessName ||
-                  shop?.name ||
-                  item.vendorName ||
-                  item.agentName ||
-                  item.dealerName ||
-                  "Independent seller"}
-              </strong>
-              <small>
-                {shop?.neighborhood ||
-                  (kind !== "property" && contact.data?.businessLocation) ||
-                  item.vendorLocation ||
-                  item.neighborhood ||
-                  item.location ||
-                  ""}
-              </small>
-            </div>
-          </div>
+          {(() => {
+            const vendorTitle =
+              item.businessName ||
+              shop?.name ||
+              item.vendorName ||
+              item.agentName ||
+              item.dealerName ||
+              "Independent seller";
+            const vendorLocation =
+              shop?.address ||
+              shop?.neighborhood ||
+              (kind !== "property" && contact.data?.businessLocation) ||
+              item.vendorLocation ||
+              item.neighborhood ||
+              item.location ||
+              "";
+            const destCoords = shop?.coords || item.coords || null;
+            const canRoute = Boolean(destCoords || vendorLocation);
+            return (
+              <>
+                <div className="a-detail-vendor">
+                  <Photo
+                    src={item.businessImage || shop?.heroImage || ""}
+                    alt="Business profile"
+                  />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <small>
+                      FROM YOUR LOCAL {kind === "food" ? "KITCHEN" : "SELLER"}
+                    </small>
+                    <strong>{vendorTitle}</strong>
+                    <small>{vendorLocation}</small>
+                  </div>
+                  {canRoute && (
+                    <button
+                      type="button"
+                      className="a-route-trigger"
+                      onClick={() => setDirectionsOpen(true)}
+                      aria-label={`Get directions to ${vendorTitle}`}
+                    >
+                      <Navigation size={14} />
+                      Directions
+                    </button>
+                  )}
+                </div>
+                {directionsOpen && (
+                  <RouteDirectionsDialog
+                    title={
+                      kind === "property"
+                        ? "Property directions"
+                        : kind === "food"
+                          ? "Kitchen directions"
+                          : "Seller directions"
+                    }
+                    destinationName={
+                      kind === "property" ? nameOf(item) : vendorTitle
+                    }
+                    destinationAddress={String(vendorLocation || "")}
+                    destinationCoords={destCoords}
+                    onClose={() => setDirectionsOpen(false)}
+                  />
+                )}
+              </>
+            );
+          })()}
         </div>
         {related.length > 0 && (
           <aside className="a-section a-detail-related">

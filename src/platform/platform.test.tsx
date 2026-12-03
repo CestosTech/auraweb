@@ -33,6 +33,7 @@ vi.mock("./Location", () => ({
   mapsKey: "",
   SmallMap: () => null,
   LocationDialog: () => null,
+  RouteDirectionsDialog: () => null,
 }));
 vi.mock("./Messages", () => ({ Inbox: () => null, putFile: fixture.put }));
 vi.mock("./Notifications", () => ({

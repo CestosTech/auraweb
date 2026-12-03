@@ -306,14 +306,23 @@ function Shell() {
   };
   const routeKey = parts[0] || "";
   useEffect(() => {
-    const active = navRef.current?.querySelector<HTMLElement>("button.active");
-    if (active && typeof active.scrollIntoView === "function") {
-      active.scrollIntoView({
+    const centerActiveNav = () => {
+      const navEl = navRef.current;
+      const active = navEl?.querySelector<HTMLElement>("button.active");
+      if (!navEl || !active) return;
+      const target =
+        active.offsetLeft - (navEl.clientWidth - active.offsetWidth) / 2;
+      navEl.scrollTo({
+        left: Math.max(0, target),
         behavior: "smooth",
-        inline: "center",
-        block: "nearest",
       });
-    }
+    };
+    const raf = requestAnimationFrame(centerActiveNav);
+    window.addEventListener("resize", centerActiveNav);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", centerActiveNav);
+    };
   }, [routeKey]);
   useProductAnalytics(routeKey, user?.uid);
   const appScope =
