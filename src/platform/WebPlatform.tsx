@@ -567,11 +567,13 @@ function Shell() {
           "terms-and-conditions",
           "privacy-policy",
         ].includes(parts[0]) && <ActiveOrders />}
-        <footer className="a-site-footer">
-          <span>Aura Liberia</span>
-          <LegalLinks />
-          <button onClick={() => go("/portal")}>For businesses</button>
-        </footer>
+        {parts[0] !== "messages" && (
+          <footer className="a-site-footer">
+            <span>Aura Liberia</span>
+            <LegalLinks />
+            <button onClick={() => go("/portal")}>For businesses</button>
+          </footer>
+        )}
         <PwaInstallPrompt />
       </div>
       <LoginModal

@@ -49,11 +49,47 @@ export function decodeRoute(encoded: string) {
   }
   return points;
 }
+function MapSkeleton({
+  height,
+  label = "Loading map…",
+  overlay = false,
+  hidden = false,
+}: {
+  height?: number;
+  label?: string;
+  overlay?: boolean;
+  hidden?: boolean;
+}) {
+  return (
+    <div
+      className={`a-map-skeleton${overlay ? " is-overlay" : ""}${hidden ? " is-hidden" : ""}`}
+      style={overlay ? undefined : { height }}
+      role="status"
+      aria-label={label}
+      aria-hidden={hidden || undefined}
+    >
+      <div className="a-map-skeleton-roads" aria-hidden="true" />
+      <div className="a-map-skeleton-shimmer" aria-hidden="true" />
+      <div className="a-map-skeleton-center">
+        <span className="a-map-skeleton-pin">
+          <MapPin size={18} />
+        </span>
+        <span className="a-map-skeleton-pill">
+          <LoaderCircle size={13} className="spin" />
+          {label}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function SmallMap({
   markers = [],
   route,
   routeColor = "#163d29",
   routeDashed = false,
+  defaultCenter,
+  defaultZoom = 14,
   onPin,
   height = 310,
 }: {
@@ -61,9 +97,12 @@ export function SmallMap({
   route?: string;
   routeColor?: string;
   routeDashed?: boolean;
+  defaultCenter?: { lat: number; lng: number } | null;
+  defaultZoom?: number;
   onPin?: (p: { lat: number; lng: number }) => void;
   height?: number;
 }) {
+  const [tilesReady, setTilesReady] = useState(false);
   if (!mapsKey)
     return (
       <div
@@ -80,14 +119,14 @@ export function SmallMap({
     coords:
       m.coords || (Number.isFinite(m.lat) ? { lat: m.lat, lng: m.lng } : null),
   }));
-  const center = markers.find((m) => m.coords)?.coords;
+  const center = markers.find((m) => m.coords)?.coords || defaultCenter;
   if (!center)
-    return <div className="a-empty">Waiting for a location pin.</div>;
+    return <MapSkeleton height={height} label="Waiting for a location pin…" />;
   return (
-    <div style={{ height, borderRadius: 22, overflow: "hidden" }}>
+    <div className="a-map-shell" style={{ height }}>
       <GoogleMap
         defaultCenter={center}
-        defaultZoom={16}
+        defaultZoom={markers.find((m) => m.coords) ? 16 : defaultZoom}
         gestureHandling="greedy"
         disableDefaultUI
         clickableIcons={false}
@@ -110,8 +149,10 @@ export function SmallMap({
           route={route}
           routeColor={routeColor}
           routeDashed={routeDashed}
+          onReady={() => setTilesReady(true)}
         />
       </GoogleMap>
+      <MapSkeleton overlay hidden={tilesReady} label="Loading map…" />
     </div>
   );
 }
@@ -120,13 +161,34 @@ function MapContent({
   route,
   routeColor = "#163d29",
   routeDashed = false,
+  onReady,
 }: {
   markers: Row[];
   route?: string;
   routeColor?: string;
   routeDashed?: boolean;
+  onReady?: () => void;
 }) {
   const map = useMap();
+  const readyRef = useRef(onReady);
+  readyRef.current = onReady;
+  useEffect(() => {
+    if (!map) return;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      readyRef.current?.();
+    };
+    const l1 = map.addListener?.("tilesloaded", finish);
+    const l2 = map.addListener?.("idle", finish);
+    const timer = setTimeout(finish, 2600);
+    return () => {
+      l1?.remove?.();
+      l2?.remove?.();
+      clearTimeout(timer);
+    };
+  }, [map]);
   const markerFingerprint = markers
     .filter((m) => m.coords)
     .map((m) => `${m.id}:${m.coords.lat.toFixed(5)},${m.coords.lng.toFixed(5)}`)
@@ -500,6 +562,8 @@ export function LocationDialog({
       <div className="mb-4 grid min-w-0 gap-3">
         <SmallMap
           markers={pin ? [{ id: "pin", name: address, coords: pin }] : []}
+          defaultCenter={MONROVIA_CENTER}
+          defaultZoom={13}
           onPin={(p) => {
             manual.current = true;
             custom.current = true;
@@ -559,14 +623,14 @@ function parseGoogleDuration(value: unknown): number {
   const match = /^(\d+(?:\.\d+)?)s$/i.exec(String(value || "").trim());
   return match ? Math.round(Number(match[1])) : 0;
 }
-function formatDuration(seconds: number): string {
+export function formatDuration(seconds: number): string {
   const mins = Math.max(1, Math.round(seconds / 60));
   if (mins < 60) return `${mins} min`;
   const hrs = Math.floor(mins / 60);
   const rem = mins % 60;
   return rem ? `${hrs}h ${rem}m` : `${hrs}h`;
 }
-function formatDistance(meters: number): string {
+export function formatDistance(meters: number): string {
   if (!Number.isFinite(meters) || meters <= 0) return "";
   if (meters < 1000) return `${Math.round(meters / 10) * 10} m`;
   const km = meters / 1000;
@@ -584,7 +648,7 @@ function extractCoords(value: any): Coords | null {
   return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
 }
 
-async function fetchGoogleRouteV2(
+export async function fetchGoogleRouteV2(
   origin: Coords,
   destination: Coords,
   travelMode: "DRIVE" | "WALK" | "TWO_WHEELER",
@@ -636,7 +700,7 @@ async function fetchGoogleRouteV2(
   }
 }
 
-const MONROVIA_CENTER: Coords = { lat: 6.3156, lng: -10.8074 };
+export const MONROVIA_CENTER: Coords = { lat: 6.3156, lng: -10.8074 };
 const LIBERIA_CENTROID: Coords = { lat: 6.428055, lng: -9.429499 };
 
 function metersBetween(a: Coords, b: Coords): number {
@@ -1165,10 +1229,7 @@ export function RouteDirectionsDialog({
 
         <div className="a-route-map-wrap">
           {resolvingDest ? (
-            <div className="a-empty" style={{ height: 340 }}>
-              <LoaderCircle size={22} className="spin" />
-              <p>Locating destination on Google Maps…</p>
-            </div>
+            <MapSkeleton height={340} label="Locating destination on map…" />
           ) : (
             <SmallMap
               markers={mapMarkers}

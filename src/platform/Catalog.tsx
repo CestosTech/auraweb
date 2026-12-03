@@ -1520,17 +1520,24 @@ function SpotlightHero({
     setIndex(0);
     trackRef.current?.scrollTo({ left: 0, behavior: "auto" });
   }, [items.length, kind]);
+  const getStride = (el: HTMLDivElement) => {
+    const first = el.firstElementChild as HTMLElement | null;
+    if (!first) return el.clientWidth || 1;
+    const style = getComputedStyle(el);
+    const gap = parseFloat(style.columnGap || style.gap || "0") || 0;
+    return first.offsetWidth + gap || el.clientWidth || 1;
+  };
   const jumpTo = (next: number) => {
     const el = trackRef.current;
     if (!el || !items.length) return;
     const clamped = (next + items.length) % items.length;
     setIndex(clamped);
-    el.scrollTo({ left: clamped * el.clientWidth, behavior: "smooth" });
+    el.scrollTo({ left: clamped * getStride(el), behavior: "smooth" });
   };
   const onScroll = () => {
     const el = trackRef.current;
     if (!el || !el.clientWidth) return;
-    const next = Math.round(el.scrollLeft / el.clientWidth);
+    const next = Math.round(el.scrollLeft / getStride(el));
     if (next !== index && next >= 0 && next < items.length) setIndex(next);
   };
   return (

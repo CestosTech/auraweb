@@ -99,7 +99,7 @@ export function Inbox({ initialId }: { initialId?: string }) {
     else go("/");
   };
   return (
-    <section className="a-page">
+    <section className="a-page a-messages-page">
       <Notice error={inbox.error} retry={inbox.reload} />
       <div
         className={
@@ -180,7 +180,7 @@ export function SupportAdminInbox({ initialId = "" }: { initialId?: string }) {
     [id, setId] = useState(/^[A-Za-z0-9_-]{1,128}$/.test(initialId) ? initialId : '');
   const rows = (support.data?.conversations || []) as Row[];
   return (
-    <section className="a-page">
+    <section className="a-page a-messages-page">
       <Notice error={support.error} retry={support.reload} />
       <div className={id ? 'a-message-layout has-chat' : 'a-message-layout'}>
         <aside className="a-conversations">

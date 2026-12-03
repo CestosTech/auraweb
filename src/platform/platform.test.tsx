@@ -31,6 +31,10 @@ vi.mock("../firebase/config", () => ({ auth: fixture.auth, app: {} }));
 vi.mock("../utils/commandApi", () => ({ command: fixture.command }));
 vi.mock("./Location", () => ({
   mapsKey: "",
+  MONROVIA_CENTER: { lat: 6.3156, lng: -10.8074 },
+  formatDuration: (s: number) => `${Math.max(1, Math.round(s / 60))} min`,
+  formatDistance: (m: number) => `${(m / 1000).toFixed(1)} km`,
+  fetchGoogleRouteV2: vi.fn().mockResolvedValue(null),
   SmallMap: () => null,
   LocationDialog: () => null,
   RouteDirectionsDialog: () => null,
