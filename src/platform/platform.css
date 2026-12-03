@@ -1054,94 +1054,138 @@ button.a-card .a-text-link {
 }
 .a-feature {
   position: relative;
-  min-width: min(380px, 82vw);
-  height: 235px;
-  border-radius: 26px;
-  overflow: hidden;
+  flex: 0 0 min(260px, 68vw);
+  min-width: min(260px, 68vw);
+  border-radius: 0;
+  overflow: visible;
   scroll-snap-align: start;
-  background: #213d2b;
-  color: white;
+  background: transparent;
+  border: 0;
+  color: var(--ink);
   padding: 0;
   text-align: left;
-  display: block;
+  display: flex;
+  flex-direction: column;
   cursor: pointer;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: none;
+  transition: transform 0.2s ease;
 }
 .a-feature:hover {
   transform: translateY(-2px);
-  box-shadow: 0 12px 28px #17231c1f;
 }
-.a-feature > img,
-.a-feature > .a-photo-fallback {
+.a-feature-media {
+  width: 100%;
+  height: 162px;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #ecefe9;
+  box-shadow: 0 4px 14px rgba(23, 35, 28, 0.08);
+  transition: box-shadow 0.2s ease;
+}
+.a-feature:hover .a-feature-media {
+  box-shadow: 0 10px 24px rgba(23, 35, 28, 0.14);
+}
+.a-shell[data-theme="dark"] .a-feature-media {
+  background: #1b211e;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+.a-feature-media > img,
+.a-feature-media > .a-photo-fallback {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
   transition: transform 0.3s ease;
 }
-.a-feature:hover > img {
+.a-feature:hover .a-feature-media > img {
   transform: scale(1.04);
 }
-.a-feature:after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    180deg,
-    transparent 30%,
-    rgba(10, 22, 15, 0.56) 66%,
-    rgba(10, 22, 15, 0.92) 100%
-  );
-}
-.a-feature > div {
-  position: absolute;
-  bottom: 16px;
-  left: 18px;
-  right: 18px;
-  z-index: 1;
-  text-align: left;
+.a-feature-body {
+  padding: 9px 2px 2px;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
 }
 .a-feature h3 {
-  color: #fff;
-  font-size: 20px;
-  line-height: 1.25;
-  margin: 0 0 4px;
-  max-width: 280px;
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.35);
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.3;
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .a-feature small {
-  color: #cde2d4;
+  color: var(--muted);
   font-size: 10px;
   letter-spacing: 1px;
 }
 .a-feature-price {
+  margin-top: auto;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 7px;
 }
 .a-feature-price strong {
   font-size: 16px;
   font-weight: 800;
-  color: #fff;
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
+  color: var(--ink);
+}
+.a-feature-price strong.is-sale {
+  color: #d93829;
+}
+.a-shell[data-theme="dark"] .a-feature-price strong.is-sale {
+  color: #ff6b5b;
 }
 .a-feature-price del {
   font-size: 13px;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--muted);
   text-decoration-thickness: 1.5px;
 }
 .a-feature-save {
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.3px;
-  color: #c9ffdd;
-  background: rgba(7, 147, 82, 0.32);
-  border: 1px solid rgba(140, 229, 180, 0.35);
+  font-weight: 750;
+  letter-spacing: 0.2px;
+  color: #077d44;
+  background: #e8f6ee;
+  border: 1px solid #c6ead6;
   border-radius: 999px;
   padding: 2px 8px;
   line-height: 1.3;
-  align-self: center;
+}
+.a-shell[data-theme="dark"] .a-feature-save {
+  color: #8ce5b4;
+  background: #1b3b2b;
+  border-color: #2f5e41;
+}
+@media (max-width: 600px) {
+  .a-feature {
+    flex-basis: min(218px, 64vw);
+    min-width: min(218px, 64vw);
+    border-radius: 0;
+  }
+  .a-feature-media {
+    height: 142px;
+    border-radius: 18px;
+  }
+  .a-feature-body {
+    padding: 8px 2px 2px;
+  }
+  .a-feature h3 {
+    font-size: 14px;
+  }
+  .a-feature-price strong {
+    font-size: 15px;
+  }
+  .a-feature:hover,
+  .a-feature:hover .a-feature-media > img {
+    transform: none;
+  }
 }
 .a-feature-clean {
   flex: 0 0 min(270px, 72vw);
@@ -2346,9 +2390,6 @@ a:focus-visible {
 }
 .a-dialog-body > .a-field:first-child {
   margin-top: 12px;
-}
-.a-feature h3 {
-  color: white;
 }
 .a-live-stage .a-busy {
   color: #c9ffdd;

@@ -1735,11 +1735,13 @@ function FeatureCard({
   }
   return (
     <button type="button" className="a-feature" onClick={onOpen}>
-      <Photo src={imageOf(item)} alt={nameOf(item)} />
-      <div>
+      <div className="a-feature-media">
+        <Photo src={imageOf(item)} alt={nameOf(item)} />
+      </div>
+      <div className="a-feature-body">
         <h3>{nameOf(item)}</h3>
         <div className="a-feature-price">
-          <strong>
+          <strong className={d.active ? "is-sale" : undefined}>
             {money(d.price)}
             {period(item)}
           </strong>
