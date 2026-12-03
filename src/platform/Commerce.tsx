@@ -26,6 +26,7 @@ import {
 } from "./ui";
 import { LocationDialog, SmallMap } from "./Location";
 import { RoomPlan } from "./Tables";
+import "./fares.css";
 export const merchantId = (l: Line) =>
   l.kind === "food"
     ? l.item.restaurantId
@@ -310,6 +311,8 @@ export function Checkout({
     ),
     [location, setLocation] = useState(false),
     [quote, setQuote] = useState<Row | null>(null),
+    [estimate, setEstimate] = useState<Row | null>(null),
+    [quoteCode, setQuoteCode] = useState<string | null>(null),
     [error, setError] = useState<string | null>(null),
     [quoting, setQuoting] = useState(true),
     [quoteAttempt, setQuoteAttempt] = useState(0),
@@ -342,11 +345,17 @@ export function Checkout({
     paymentMethod: payment,
     tipMinor: 0,
     ...(mode === "dine-in" && table ? { diningTableId: table } : {}),
+    // The delivery fee depends on the neighbourhood of the pin.
+    ...(mode === "delivery" && details.coords
+      ? { deliveryCoords: details.coords }
+      : {}),
   };
   const quoteFingerprint = JSON.stringify(input);
   useEffect(() => {
     let alive = true;
     setQuote(null);
+    setEstimate(null);
+    setQuoteCode(null);
     setQuoting(true);
     const timer = setTimeout(async () => {
       try {
@@ -356,10 +365,20 @@ export function Checkout({
         );
         if (alive) {
           setQuote(response.quote ?? response);
+          setEstimate(response.estimate ?? null);
           setError(null);
         }
-      } catch (e) {
-        if (alive) setError(friendly(e));
+      } catch (e: any) {
+        if (alive) {
+          setQuoteCode(e?.code ?? null);
+          setError(
+            e?.code === "AREA_NOT_SERVED"
+              ? null
+              : e?.code === "DELIVERY_PIN_REQUIRED"
+                ? "Choose your delivery location on the map to see the delivery fee."
+                : friendly(e),
+          );
+        }
       } finally {
         if (alive) setQuoting(false);
       }
@@ -443,7 +462,16 @@ export function Checkout({
             <hr style={{ margin: "15px 0", borderColor: "#e5ebe6" }} />
             {[
               ["Items", quote.subtotal],
-              ["Delivery", quote.deliveryFee],
+              ...(mode === "delivery"
+                ? [
+                    [
+                      quote.deliveryZone?.name
+                        ? `Delivery to ${quote.deliveryZone.name}`
+                        : "Delivery",
+                      quote.deliveryFee,
+                    ],
+                  ]
+                : []),
               ["Tax", quote.tax],
               ["Total", quote.total],
             ].map(([key, value]) => (
@@ -456,7 +484,23 @@ export function Checkout({
                 <strong>{money(Number(value))}</strong>
               </div>
             ))}
+            {mode === "delivery" && estimate?.minMinutes != null && (
+              <p className="a-food-eta" data-testid="checkout-eta">
+                <Clock size={15} /> Arrives in about {estimate.minMinutes}–
+                {estimate.maxMinutes} min
+              </p>
+            )}
           </>
+        ) : quoteCode === "AREA_NOT_SERVED" ? (
+          <div className="a-food-unserved" role="status">
+            <span>
+              {merchant.name || "This kitchen"} does not deliver to that
+              address. Choose another address or pick the order up.
+            </span>
+            <Button secondary onClick={() => setMode("pickup")}>
+              Pick it up instead
+            </Button>
+          </div>
         ) : null}
       </section>
       <fieldset disabled={busy || uncertain}>
@@ -822,6 +866,13 @@ export function OrdersPage() {
     </section>
   );
 }
+/** "Arrives around 1:20 PM · about 25 min", counted from the server's clock. */
+export function orderArrivalText(eta: Row) {
+  const left = Number(eta.arrivalAt) - (Number(eta.serverNow) || Date.now());
+  if (left < 60000) return "Arriving now";
+  const at = new Date(Date.now() + left).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return `Arrives around ${at} · about ${Math.ceil(left / 60000)} min`;
+}
 export function OrderDetail({
   id,
   onClose,
@@ -935,7 +986,12 @@ export function OrderDetail({
                 ].filter(Boolean)}
                 route={route.data?.route?.polyline?.encodedPolyline}
               />
-              {route.data?.route?.duration && (
+              {route.data?.eta?.arrivalAt ? (
+                <p className="a-food-eta" data-testid="order-eta">
+                  <Clock size={15} />
+                  {orderArrivalText(route.data.eta)}
+                </p>
+              ) : route.data?.route?.duration && (
                 <p>
                   Estimated travel:{" "}
                   {Math.ceil(parseInt(route.data.route.duration) / 60)} minutes{" "}

@@ -29,6 +29,7 @@ import {
   formatDuration,
 } from "./Location";
 import { KekehIcon } from "../components/KekehIcon";
+import "./fares.css";
 
 type VehicleOption = {
   id: "motorbike" | "kekeh" | "taxi" | "suv";
@@ -102,6 +103,26 @@ function rideStepIndex(status?: string): number {
   }
 }
 
+const QUOTE_CHANGED = new Set(["QUOTE_EXPIRED", "QUOTE_MISMATCH", "INVALID_QUOTE"]);
+
+/** "3:42 PM" for a server time, moved onto this browser's clock. */
+export function localClock(at: number, serverNow?: number) {
+  const local = Date.now() + (at - (serverNow ?? Date.now()));
+  return new Date(local).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+/** "Driver arrives in about 4 min" while the driver comes, then the arrival time. */
+export function rideEtaText(ride: Row | null | undefined) {
+  const eta = ride?.eta;
+  if (!eta) return null;
+  if (eta.pickupSeconds != null && ["accepted", "driver_en_route"].includes(ride!.status)) {
+    const minutes = Math.ceil(eta.pickupSeconds / 60);
+    return minutes <= 1 ? "Your driver is about a minute away" : `Driver arrives in about ${minutes} min`;
+  }
+  if (eta.arrivalAt && ride!.status === "in_progress") return `You arrive around ${localClock(eta.arrivalAt, ride!.serverNow)}`;
+  return null;
+}
+
 function rideStatusHeadline(status?: string, driverName?: string): {
   title: string;
   subtitle: string;
@@ -116,7 +137,7 @@ function rideStatusHeadline(status?: string, driverName?: string): {
     case "driver_notified":
       return {
         title: "Contacting nearby drivers",
-        subtitle: "Waiting for a driver to send you a fare offer",
+        subtitle: "Waiting for a driver to accept your ride",
       };
     case "search_decision":
       return {
@@ -181,6 +202,9 @@ export function Rides() {
     [parcelSize, setParcelSize] = useState("small"),
     [preview, setPreview] = useState<Row | null>(null),
     [previewLoading, setPreviewLoading] = useState(false),
+    [quote, setQuote] = useState<Row | null>(null),
+    [quoteError, setQuoteError] = useState<string | null>(null),
+    [quoteNonce, setQuoteNonce] = useState(0),
     [locatingPickup, setLocatingPickup] = useState(false),
     [error, setError] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
@@ -205,6 +229,13 @@ export function Rides() {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
+
+  useEffect(() => {
+    if (quote && now >= quote.expiresLocal) {
+      setQuote(null);
+      setQuoteNonce((n) => n + 1);
+    }
+  }, [now, quote]);
 
   const ride = mine.data?.active,
     active =
@@ -260,21 +291,32 @@ export function Rides() {
     }
     let alive = true;
     setPreviewLoading(true);
-    setError(null);
+    setQuote(null);
+    setQuoteError(null);
     void (async () => {
       try {
         if (user) {
-          const r = await command("/v1/rides/preview", {
+          const r = await command("/v1/rides/quote", {
+            pickupAddress: pickup.address,
+            destinationAddress: destination.address,
             pickupCoords: pickup.coords,
             destinationCoords: destination.coords,
+            vehicleType: vehicle,
+            requestType,
+            ...(requestType === "delivery" ? { parcelType, parcelSize } : {}),
           });
-          if (alive && r?.route) {
-            setPreview(r.route);
+          const q = r?.quote;
+          if (alive && q) {
+            const serverNow = Number(q.serverNow) || Date.now();
+            setQuote({ ...q, expiresLocal: Date.now() + (q.expiresAt - serverNow) });
+            if (q.route) setPreview(q.route);
             setPreviewLoading(false);
             return;
           }
         }
-      } catch {}
+      } catch (e) {
+        if (alive) setQuoteError(friendly(e));
+      }
       // Instant Google Routes API v2 visual preview (works for guests & fallback)
       try {
         const gRoute = await fetchGoogleRouteV2(
@@ -298,6 +340,11 @@ export function Rides() {
   }, [
     active,
     user?.uid,
+    vehicle,
+    requestType,
+    parcelType,
+    parcelSize,
+    quoteNonce,
     pickup?.coords?.lat,
     pickup?.coords?.lng,
     destination?.coords?.lat,
@@ -380,12 +427,15 @@ export function Rides() {
   const requestRide = async () => {
     if (!pickup || !destination || busy) return;
     if (!(await requireLogin())) return;
+    // Signing in fetches the fare; the rider books once they have seen it.
+    if (!quote) return;
     setBusy(true);
     setError(null);
     try {
       await command(
         "/v1/rides",
         {
+          quoteId: quote.id,
           pickupAddress: pickup.address,
           destinationAddress: destination.address,
           pickupCoords: pickup.coords,
@@ -398,8 +448,13 @@ export function Rides() {
       );
       mine.reload();
       key.current = crypto.randomUUID();
-    } catch (e) {
-      setError(friendly(e));
+    } catch (e: any) {
+      if (QUOTE_CHANGED.has(e?.code)) {
+        key.current = crypto.randomUUID();
+        setQuote(null);
+        setQuoteNonce((n) => n + 1);
+        setError("The fare changed. Check the new fare, then book.");
+      } else setError(friendly(e));
     } finally {
       setBusy(false);
     }
@@ -500,6 +555,11 @@ export function Rides() {
                   </span>
                   <h1>{statusInfo?.title}</h1>
                   <p>{statusInfo?.subtitle}</p>
+                  {rideEtaText(ride) && (
+                    <p className="a-fare-eta" data-testid="ride-eta">
+                      <Clock size={15} /> {rideEtaText(ride)}
+                    </p>
+                  )}
                 </div>
 
                 {/* 4-step live trip progress */}
@@ -617,12 +677,15 @@ export function Rides() {
                         {vehicleDesc && <span>{vehicleDesc}</span>}
                         {plate && <b className="a-rides-plate">{plate}</b>}
                       </div>
-                      {(ride.agreedPriceMinor || ride.proposedPriceMinor) && (
+                      {(ride.agreedPriceMinor ||
+                        ride.quotedFareMinor ||
+                        ride.proposedPriceMinor) && (
                         <div className="a-rides-fare-pill">
-                          <small>Agreed fare</small>
+                          <small>Fare</small>
                           <strong>
                             {money(
                               (ride.agreedPriceMinor ||
+                                ride.quotedFareMinor ||
                                 ride.proposedPriceMinor) / 100,
                             )}
                           </strong>
@@ -708,8 +771,8 @@ export function Rides() {
                       : "Where to?"}
                   </h1>
                   <p>
-                    Pick your route and vehicle. Review your driver’s fare before
-                    confirming.
+                    Pick your route and vehicle. You see the fare before you
+                    book.
                   </p>
                 </div>
 
@@ -849,13 +912,19 @@ export function Rides() {
                           <small>{v.tagline}</small>
                         </div>
                         <div className="a-rides-vehicle-meta">
-                          <strong>{eta || "Driver quote"}</strong>
+                          <strong>
+                            {selected && quote
+                              ? money(quote.fareMinor / 100)
+                              : eta || "Upfront fare"}
+                          </strong>
                           <small>
-                            {eta
-                              ? routeDistanceMeters
-                                ? formatDistance(routeDistanceMeters)
-                                : "Trip ETA"
-                              : "Upfront offer"}
+                            {selected && quote
+                              ? eta || "Fare"
+                              : eta
+                                ? routeDistanceMeters
+                                  ? formatDistance(routeDistanceMeters)
+                                  : "Trip ETA"
+                                : "Shown before you book"}
                           </small>
                         </div>
                       </button>
@@ -863,26 +932,41 @@ export function Rides() {
                   })}
                 </div>
 
+                {pickup && destination && user && (
+                  <FareCard
+                    quote={quote}
+                    loading={previewLoading}
+                    error={quoteError}
+                    vehicleName={selectedVehicle.name}
+                    onRetry={() => setQuoteNonce((n) => n + 1)}
+                  />
+                )}
+
                 {/* Primary Bolt-style Request CTA */}
                 <div className="a-rides-submit-wrap">
                   <Button
                     className="a-rides-primary-btn"
-                    disabled={busy || !pickup || !destination}
+                    disabled={
+                      busy || !pickup || !destination || (!!user && !quote)
+                    }
                     onClick={() => void requestRide()}
                   >
                     {busy
                       ? "Sending request…"
                       : !pickup || !destination
                         ? "Choose pickup & destination"
-                        : requestType === "delivery"
-                          ? `Request ${selectedVehicle.name} courier`
-                          : `Request ${selectedVehicle.name}`}
+                        : !user
+                          ? "Sign in to see your fare"
+                          : !quote
+                            ? previewLoading
+                              ? "Getting your fare…"
+                              : "Fare unavailable"
+                            : `${requestType === "delivery" ? "Send with" : "Book"} ${selectedVehicle.name} · ${money(quote.fareMinor / 100)}`}
                   </Button>
                   <div className="a-rides-trust">
                     <ShieldCheck size={14} />
                     <span>
-                      You’ll review and confirm your driver’s exact fare before
-                      they roll out.
+                      The fare shown is what you pay. It is held for 5 minutes.
                     </span>
                   </div>
                 </div>
@@ -922,11 +1006,6 @@ export function Driver() {
       color: "",
       plate: "",
     }),
-    [pricing, setPricing] = useState<Row>({
-      baseMinor: 100,
-      perKmMinor: 50,
-      minimumMinor: 200,
-    }),
     [price, setPrice] = useState(""),
     [error, setError] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
@@ -944,8 +1023,7 @@ export function Driver() {
     [],
   );
   useEffect(() => {
-    if (state.data?.presence?.pricing) {
-      setPricing(state.data.presence.pricing);
+    if (state.data?.presence?.vehicleType) {
       setVehicle(state.data.presence.vehicleType);
       setContactPhone(state.data.presence.phone || "");
       setVehicleDetails(state.data.presence.vehicleDetails || {});
@@ -976,7 +1054,6 @@ export function Driver() {
               vehicleType: vehicle,
               contactPhone,
               vehicleDetails,
-              pricing,
               location,
             },
       );
@@ -1076,26 +1153,6 @@ export function Driver() {
                 </Field>
               ))}
             </div>
-            {[
-              ["baseMinor", "Base price"],
-              ["perKmMinor", "Per kilometre"],
-              ["minimumMinor", "Minimum fare"],
-            ].map(([k, t]) => (
-              <Field key={k} label={t + " (USD)"}>
-                <input
-                  type="number"
-                  min={0}
-                  step=".01"
-                  value={pricing[k] / 100}
-                  onChange={(e) =>
-                    setPricing({
-                      ...pricing,
-                      [k]: Math.round(Number(e.target.value) * 100),
-                    })
-                  }
-                />
-              </Field>
-            ))}
           </>
         )}
         <div className="a-row" style={{ gap: 12, flexWrap: "wrap" }}>
@@ -1117,7 +1174,43 @@ export function Driver() {
           <p>
             {ride.pickupAddress} → {ride.destinationAddress}
           </p>
-          {ride.status === "driver_notified" ? (
+          {ride.status === "driver_notified" &&
+          Number.isInteger(ride.quotedFareMinor) ? (
+            <>
+              <p className="a-fare-offer" data-testid="offer-fare">
+                Trip fare <strong>{money(ride.quotedFareMinor / 100)}</strong>
+                <small>
+                  {formatDistance(Number(ride.distanceMeters) || 0)}
+                  {ride.tripSeconds
+                    ? ` · about ${Math.ceil(ride.tripSeconds / 60)} min`
+                    : ""}
+                </small>
+              </p>
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  act(`/v1/rides/${ride.id}/respond`, {
+                    action: "accept",
+                    expectedVersion: ride.version,
+                  })
+                }
+              >
+                Accept ride
+              </Button>
+              <Button
+                secondary
+                disabled={busy}
+                onClick={() =>
+                  act(`/v1/rides/${ride.id}/respond`, {
+                    action: "reject",
+                    expectedVersion: ride.version,
+                  })
+                }
+              >
+                Decline
+              </Button>
+            </>
+          ) : ride.status === "driver_notified" ? (
             <>
               <Field label="Proposed fare (USD), or leave blank for default">
                 <input
@@ -1293,5 +1386,74 @@ function DeliveryWork({
         </div>
       ))}
     </>
+  );
+}
+
+/** Aura's fare for the trip: price, usual range, pickup and arrival, and why
+ * it is higher than usual when it is. */
+export function FareCard({
+  quote,
+  loading,
+  error,
+  vehicleName,
+  onRetry,
+}: {
+  quote: Row | null;
+  loading: boolean;
+  error: string | null;
+  vehicleName: string;
+  onRetry: () => void;
+}) {
+  if (!quote)
+    return (
+      <div className="a-fare-card muted" aria-live="polite">
+        {loading || !error ? (
+          <span>
+            <LoaderCircle size={15} className="spin" /> Getting your fare…
+          </span>
+        ) : (
+          <span>
+            {error}{" "}
+            <button type="button" className="a-fare-retry" onClick={onRetry}>
+              Try again
+            </button>
+          </span>
+        )}
+      </div>
+    );
+  const pickupMinutes =
+    quote.pickupSeconds == null
+      ? null
+      : Math.max(1, Math.ceil(quote.pickupSeconds / 60));
+  return (
+    <div className="a-fare-card" data-testid="fare-card" aria-live="polite">
+      <small>{vehicleName} fare</small>
+      <strong className="a-fare-amount">{money(quote.fareMinor / 100)}</strong>
+      {quote.lowMinor != null && quote.highMinor != null && (
+        <small>
+          Similar trips cost {money(quote.lowMinor / 100)}–
+          {money(quote.highMinor / 100)}
+        </small>
+      )}
+      <div className="a-fare-facts">
+        <span>
+          <MapPin size={14} />
+          {pickupMinutes == null
+            ? "No driver close by yet"
+            : `Pickup in about ${pickupMinutes} min`}
+        </span>
+        <span>
+          <Clock size={14} />
+          {quote.arrivalAt
+            ? `Arrive around ${localClock(quote.arrivalAt, quote.serverNow)}`
+            : `About ${Math.ceil((quote.tripSeconds || 0) / 60)} min trip`}
+        </span>
+      </div>
+      {(quote.reasons || []).map((r: string) => (
+        <p className="a-fare-reason" key={r}>
+          <Sparkles size={13} /> {r}
+        </p>
+      ))}
+    </div>
   );
 }

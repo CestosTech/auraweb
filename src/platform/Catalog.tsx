@@ -1,3 +1,4 @@
+import { KitchenDeliveryPills } from "./DeliveryEstimate";
 import React, { useEffect, useId, useRef, useState } from "react";
 import {
   Heart,
@@ -1257,11 +1258,7 @@ function KitchenStorefront({
                   New kitchen
                 </span>
               )}
-              {Number(kitchen.deliveryFeeUsd) > 0 && (
-                <span className="a-kitchen-pill neutral">
-                  Delivery {money(Number(kitchen.deliveryFeeUsd))}
-                </span>
-              )}
+              <KitchenDeliveryPills kitchen={kitchen} />
               {Number(kitchen.minOrderUsd) > 0 && (
                 <span className="a-kitchen-pill neutral">
                   Min order {money(Number(kitchen.minOrderUsd))}
@@ -2038,7 +2035,9 @@ export function ItemDetail({
     [size, setSize] = useState(""),
     [color, setColor] = useState(""),
     [notes, setNotes] = useState(""),
+    [optionsAlert, setOptionsAlert] = useState(0),
     [directionsOpen, setDirectionsOpen] = useState(false);
+  const optionsRef = useRef<HTMLDivElement>(null);
   const contact = useRemote(
       ["property", "motor", "lifestyle"].includes(kind)
         ? `/v1/listings/${kind}/${item.id}/contact`
@@ -2085,6 +2084,7 @@ export function ItemDetail({
     setSize("");
     setColor("");
     setNotes("");
+    setOptionsAlert(0);
     setSpice(item.availableSpiceLevels?.[0] || "");
     try {
       document
@@ -2114,14 +2114,29 @@ export function ItemDetail({
       if ((e as any).name !== "AbortError") toast("Could not share this item.");
     }
   };
+  const missingSize = Boolean(item.availableSizes?.length && !size);
+  const missingColor = Boolean(item.availableColors?.length && !color);
   const addItem = async () => {
-    if (
-      (item.availableSizes?.length && !size) ||
-      (item.availableColors?.length && !color)
-    ) {
-      toast("Choose your item options first.");
+    if (missingSize || missingColor) {
+      setOptionsAlert((n) => n + 1);
+      const target = optionsRef.current;
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        const focusable = target.querySelector<HTMLElement>(
+          'input[type="radio"], button.a-select',
+        );
+        setTimeout(() => focusable?.focus?.({ preventScroll: true }), 260);
+      }
+      toast(
+        missingColor && missingSize
+          ? "Choose a color and size first."
+          : missingColor
+            ? "Choose a color first."
+            : "Choose a size first.",
+      );
       return;
     }
+    setOptionsAlert(0);
     await add({
       item,
       kind,
@@ -2241,29 +2256,69 @@ export function ItemDetail({
           </dl>
           {["food", "grocery", "lifestyle"].includes(kind) && (
             <>
-              {kind === "lifestyle" ? (
-                <div className="a-product-variants">
-                  <ShoppingVariantPicker label="Color" options={item.availableColors} value={color} onChange={setColor} swatches />
-                  <ShoppingVariantPicker label="Size" options={item.availableSizes} value={size} onChange={setSize} />
+              {(item.availableColors?.length > 0 ||
+                item.availableSizes?.length > 0) && (
+                <div
+                  ref={optionsRef}
+                  className={
+                    optionsAlert > 0 && (missingColor || missingSize)
+                      ? "a-options-wrap a-options-attention"
+                      : "a-options-wrap"
+                  }
+                >
+                  {optionsAlert > 0 && (missingColor || missingSize) && (
+                    <p
+                      key={optionsAlert}
+                      className="a-options-hint"
+                      role="alert"
+                    >
+                      Please select{" "}
+                      {missingColor && missingSize
+                        ? "a color and size"
+                        : missingColor
+                          ? "a color"
+                          : "a size"}{" "}
+                      to add this item.
+                    </p>
+                  )}
+                  {kind === "lifestyle" ? (
+                    <div className="a-product-variants">
+                      <ShoppingVariantPicker
+                        label="Color"
+                        options={item.availableColors}
+                        value={color}
+                        onChange={setColor}
+                        swatches
+                      />
+                      <ShoppingVariantPicker
+                        label="Size"
+                        options={item.availableSizes}
+                        value={size}
+                        onChange={setSize}
+                      />
+                    </div>
+                  ) : (
+                    <div className="a-two">
+                      {item.availableSizes?.length > 0 && (
+                        <Select
+                          label="Size"
+                          value={size}
+                          onChange={setSize}
+                          options={item.availableSizes}
+                        />
+                      )}{" "}
+                      {item.availableColors?.length > 0 && (
+                        <Select
+                          label="Colour"
+                          value={color}
+                          onChange={setColor}
+                          options={item.availableColors}
+                        />
+                      )}
+                    </div>
+                  )}
                 </div>
-              ) : <div className="a-two">
-                {item.availableSizes?.length > 0 && (
-                  <Select
-                    label="Size"
-                    value={size}
-                    onChange={setSize}
-                    options={item.availableSizes}
-                  />
-                )}{" "}
-                {item.availableColors?.length > 0 && (
-                  <Select
-                    label="Colour"
-                    value={color}
-                    onChange={setColor}
-                    options={item.availableColors}
-                  />
-                )}
-              </div>}
+              )}
               {item.availableSpiceLevels?.length > 0 && (
                 <Select
                   label="Spice preference"

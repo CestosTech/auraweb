@@ -3473,6 +3473,37 @@ a.a-kitchen-meta-row:hover {
 .a-shop-size { display: grid; place-items: center; padding: 4px 10px; min-width: 40px; min-height: 34px; border: 1px solid #838383; border-radius: 8px; }
 .a-shop-variant input:checked + span { outline: 2px solid currentColor; outline-offset: 3px; }
 .a-shop-variant input:focus-visible + span { box-shadow: 0 0 0 5px #f4a261; }
+.a-options-wrap {
+  margin: 12px 0;
+  border-radius: 18px;
+  transition: background 0.2s ease, border-color 0.2s ease, padding 0.2s ease;
+}
+.a-options-wrap.a-options-attention {
+  padding: 12px 14px;
+  background: #fff7ed;
+  border: 1.5px solid #f97316;
+  box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.14);
+}
+html[data-theme="dark"] .a-dialog .a-options-wrap.a-options-attention {
+  background: #2b1a10;
+  border-color: #fb923c;
+  box-shadow: 0 0 0 4px rgba(251, 146, 60, 0.18);
+}
+.a-options-hint {
+  margin: 0 0 10px !important;
+  font-size: 13px;
+  font-weight: 700;
+  color: #c2410c !important;
+  animation: a-options-nudge 0.36s ease;
+}
+html[data-theme="dark"] .a-dialog .a-options-hint {
+  color: #fdba74 !important;
+}
+@keyframes a-options-nudge {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
 
 /* UI audit polish: dark-mode contrast, active header icons, card feedback, skeletons */
 .a-shell[data-theme="dark"] .a-bubble.mine {
