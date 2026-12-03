@@ -8,6 +8,8 @@ import { Platform } from "./context";
 
 const mockCommand = vi.fn();
 
+vi.mock("../firebase/config", () => ({ auth: { currentUser: null }, app: {}, db: {} }));
+
 vi.mock("../utils/commandApi", () => ({
   command: (...args: any[]) => mockCommand(...args),
 }));

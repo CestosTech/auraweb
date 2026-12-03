@@ -10,6 +10,7 @@ import { LocationDialog } from "./Location";
 import { disablePush } from "./Notifications";
 import { auraShareUrl } from "./share";
 import { Row } from "./model";
+import { DeleteAccountDialog } from "./DeleteAccount";
 export function Account() {
   const { user, logout } = useAuth(),
     { requireLogin, toast, confirm, theme, setTheme } = usePlatform(),
@@ -27,6 +28,7 @@ export function Account() {
       coords: null,
     }),
     [busy, setBusy] = useState(false),
+    [deleting, setDeleting] = useState(false),
     [supportBusy, setSupportBusy] = useState(false),
     [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -214,6 +216,23 @@ export function Account() {
           >
             Sign out
           </Button>
+        )}
+        {user && (
+          <Button danger onClick={() => setDeleting(true)}>
+            Delete account
+          </Button>
+        )}
+        {deleting && (
+          <DeleteAccountDialog
+            onClose={() => setDeleting(false)}
+            onDeleted={async () => {
+              setDeleting(false);
+              await disablePush().catch(() => {});
+              logout();
+              toast("Your account was deleted.");
+              go("/");
+            }}
+          />
         )}
       </div>
       <section className="a-section a-card">

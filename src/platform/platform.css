@@ -6332,3 +6332,13 @@ html[data-theme="dark"] .a-dialog .a-map-skeleton-pill {
     padding: 4px 14px max(12px, env(safe-area-inset-bottom));
   }
 }
+
+/* Shown when the app crashes, outside the app shell. */
+.a-crash { max-width: 28rem; margin: 18vh auto 0; padding: 0 1.25rem; text-align: center; font-family: system-ui, sans-serif; }
+.a-crash h1 { font-size: 1.5rem; margin: 0 0 .5rem; }
+.a-crash p { color: #5f6368; margin: 0 0 1.25rem; }
+.a-crash-actions { display: flex; gap: .75rem; justify-content: center; flex-wrap: wrap; }
+.a-delete-list, .a-delete-blockers { margin: .5rem 0 1rem; padding-left: 1.2rem; display: grid; gap: .4rem; }
+.a-delete-list { color: var(--muted); }
+.a-delete-blockers { list-style: none; padding: 0; }
+.a-delete-blockers li { border: 1px solid var(--line); border-radius: 12px; padding: .75rem; background: var(--surface); }
