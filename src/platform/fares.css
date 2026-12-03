@@ -1,0 +1,91 @@
+/* Aura-quoted fares, arrival times and delivery estimates.
+   See aura-mobile "DYNAMIC PRICING AND ETAS.md". */
+
+.a-fare-card {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 4px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  min-width: 0;
+}
+.a-fare-card small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.a-fare-card.muted span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--muted);
+}
+.a-fare-amount {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.a-fare-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 6px;
+  font-size: 14px;
+}
+.a-fare-facts span,
+.a-fare-reason,
+.a-fare-eta,
+.a-food-eta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.a-fare-reason {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--green);
+}
+.a-fare-retry {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--green);
+  font-weight: 700;
+  cursor: pointer;
+}
+.a-fare-eta {
+  margin-top: 6px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.a-fare-offer {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0 12px;
+}
+.a-fare-offer strong {
+  font-size: 26px;
+  font-weight: 800;
+}
+.a-fare-offer small {
+  color: var(--muted);
+}
+.a-food-eta {
+  font-weight: 700;
+  color: var(--ink);
+}
+.a-food-unserved {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--mint);
+  color: var(--ink);
+}

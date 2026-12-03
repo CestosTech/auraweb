@@ -35,6 +35,7 @@ import { LocationDialog } from "./Location";
 import { OrderDetail } from "./Commerce";
 import { TablesEditor } from "./Tables";
 import { businessShareUrl } from "./share";
+import { DeliveryFeesEditor } from "./Pricing";
 
 function BusinessShareButton({ kind, id }: { kind: string; id: string }) {
   const { toast } = usePlatform();
@@ -333,6 +334,7 @@ function CommerceWorkspace({
     [tab, setTab] = useState("orders"),
     [profile, setProfile] = useState(false),
     [tables, setTables] = useState(false),
+    [fees, setFees] = useState(false),
     [item, setItem] = useState<Row | null>(null),
     [promotion, setPromotion] = useState<Row | null>(null),
     [rider, setRider] = useState(false),
@@ -440,6 +442,14 @@ function CommerceWorkspace({
               Tables & seating zones
             </Button>
           )}
+          <Button
+            secondary
+            disabled={!data || data.profileRequired}
+            onClick={() => setFees(true)}
+          >
+            <Truck size={17} />
+            Delivery fees by neighbourhood
+          </Button>
           <Button secondary onClick={dash.reload}>
             <RefreshCw size={17} />
             Refresh
@@ -682,6 +692,17 @@ function CommerceWorkspace({
           onSaved={() => {
             profileCompleted.current = true;
             setProfile(false);
+            dash.reload();
+          }}
+        />
+      )}
+      {fees && data && (
+        <DeliveryFeesEditor
+          merchantId={id}
+          canEdit={data.canManage === true}
+          onClose={() => setFees(false)}
+          onSaved={() => {
+            toast("Delivery fees saved.");
             dash.reload();
           }}
         />
@@ -1350,6 +1371,7 @@ function BusinessProfile({
 }) {
   const [data, setData] = useState<Row>({ ...value }),
     [location, setLocation] = useState(false),
+    [fees, setFees] = useState(false),
     [busy, setBusy] = useState(false),
     [uploadingLogo, setUploadingLogo] = useState(false),
     [uploadingPhoto, setUploadingPhoto] = useState(false),
@@ -1391,7 +1413,6 @@ function BusinessProfile({
                 "closingTime",
                 "openDays",
                 "openOnHolidays",
-                "deliveryFeeUsd",
                 "minOrderUsd",
                 "logoImage",
                 "tagline",
@@ -1592,27 +1613,30 @@ function BusinessProfile({
         </Button>
       </section>
       {commerce && (
-        <div className="a-two">
-          {["deliveryFeeUsd", "minOrderUsd"].map((f) => (
-            <Field
-              key={f}
-              label={
-                f === "deliveryFeeUsd"
-                  ? "Delivery fee (USD)"
-                  : "Minimum order (USD)"
-              }
-            >
-              <input
-                type="number"
-                min={0}
-                max={1000}
-                step="0.01"
-                value={data[f] ?? 0}
-                onChange={(e) => patch({ [f]: Number(e.target.value) })}
-              />
-            </Field>
-          ))}
-        </div>
+        <>
+          <Field label="Minimum order (USD)">
+            <input
+              type="number"
+              min={0}
+              max={1000}
+              step="0.01"
+              value={data.minOrderUsd ?? 0}
+              onChange={(e) => patch({ minOrderUsd: Number(e.target.value) })}
+            />
+          </Field>
+          <section className="a-card">
+            <h3>Delivery fees by neighbourhood</h3>
+            <p>
+              {value.coords
+                ? "Set a fee for each neighbourhood near you, or turn off places you do not deliver to."
+                : "Save your business address on the map first, then set a fee for each neighbourhood near you."}
+            </p>
+            <Button secondary disabled={!value.coords} onClick={() => setFees(true)}>
+              <Truck size={17} />
+              Delivery fees by neighbourhood
+            </Button>
+          </section>
+        </>
       )}
       {commerce && (
         <section className="a-card space-y-3">
@@ -1660,6 +1684,9 @@ function BusinessProfile({
       >
         {busy ? "Saving..." : "Save business details"}
       </Button>
+      {fees && (
+        <DeliveryFeesEditor merchantId={id} onClose={() => setFees(false)} />
+      )}
       {location && (
         <LocationDialog
           initial={data}

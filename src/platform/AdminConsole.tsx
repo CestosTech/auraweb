@@ -1,5 +1,6 @@
 import { SocialModeration } from "./Social";
 import { AdminCommandCenter } from "../components/AdminCommandCenter";
+import { PricingAdmin } from "./Pricing";
 import { SupportAdminInbox } from "./Messages";
 import { enablePush } from "./Notifications";
 import React, { useEffect, useRef, useState } from "react";
@@ -136,7 +137,7 @@ export function AdminConsole() {
   const [alertError, setAlertError] = useState<string | null>(null);
   const session = useRemote("/v1/admin/session"),
     { requireLogin, toast } = usePlatform();
-  const [tab, setTab] = useState(section === "operations" || section === "support" ? section : "applications"),
+  const [tab, setTab] = useState(section === "operations" || section === "support" || section === "pricing" ? section : "applications"),
     [items, setItems] = useState<Row[]>([]),
     [cursor, setCursor] = useState<string | null>(null),
     [filter, setFilter] = useState("pending"),
@@ -252,6 +253,9 @@ export function AdminConsole() {
         <button type="button" className={!social && tab === "operations" ? "active" : ""} onClick={() => setTab("operations")}>
           Orders &amp; dispatch
         </button>
+        <button type="button" className={!social && tab === "pricing" ? "active" : ""} onClick={() => { setSocial(false); setTab("pricing"); }}>
+          Pricing &amp; neighbourhoods
+        </button>
         <button type="button" className={!social && tab === "analytics" ? "active" : ""} onClick={() => setTab("analytics")}>
           Analytics
         </button>
@@ -281,6 +285,7 @@ export function AdminConsole() {
       {tab === "operations" && <AdminCommandCenter initialQuery={section === "operations" ? targetId : ""} onClose={() => setTab("applications")} embedded />}
       {tab === "support" && <SupportAdminInbox initialId={section === "support" ? targetId : ""} />}
       {tab === "analytics" && <ProductAnalytics />}
+      {!social && tab === "pricing" && <PricingAdmin />}
       {(tab === "applications" || tab === "audit") && <>
       <Notice error={error} retry={() => load()} />
       {tab === "applications" ? (

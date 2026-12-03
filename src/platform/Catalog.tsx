@@ -1,3 +1,4 @@
+import { KitchenDeliveryPills } from "./DeliveryEstimate";
 import React, { useEffect, useId, useRef, useState } from "react";
 import {
   Heart,
@@ -1257,11 +1258,7 @@ function KitchenStorefront({
                   New kitchen
                 </span>
               )}
-              {Number(kitchen.deliveryFeeUsd) > 0 && (
-                <span className="a-kitchen-pill neutral">
-                  Delivery {money(Number(kitchen.deliveryFeeUsd))}
-                </span>
-              )}
+              <KitchenDeliveryPills kitchen={kitchen} />
               {Number(kitchen.minOrderUsd) > 0 && (
                 <span className="a-kitchen-pill neutral">
                   Min order {money(Number(kitchen.minOrderUsd))}
