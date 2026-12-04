@@ -36,6 +36,9 @@ const LiveMarket = lazy(() =>
 const LivePayment = lazy(() =>
   import("./LiveMarket").then((m) => ({ default: m.LivePayment })),
 );
+const RiderEarnings = lazy(() =>
+  import("./Money").then((m) => ({ default: m.RiderEarnings })),
+);
 const Rides = lazy(() => import("./Rides").then((m) => ({ default: m.Rides })));
 const Driver = lazy(() =>
   import("./Rides").then((m) => ({ default: m.Driver })),
@@ -410,6 +413,8 @@ function Shell() {
   else if (parts[0] === "orders") page = <OrdersPage />;
   else if (parts[0] === "notifications") page = <NotificationPage />;
   else if (parts[0] === "live-payments") page = <LivePayment id={parts[1]} />;
+  else if (parts[0] === "payments") page = <LivePayment id={parts[1]} live={false} />;
+  else if (parts[0] === "earnings") page = <RiderEarnings />;
   else if (parts[0] === "live") page = <LiveMarket id={parts[1]} />;
   else if (parts[0] === "rides") page = <Rides />;
   else if (parts[0] === "driver") page = <Driver />;

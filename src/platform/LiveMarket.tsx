@@ -841,8 +841,10 @@ function Replay({ id }: { id: string }) {
     </div>
   );
 }
-export function LivePayment({ id }: { id: string }) {
-  const order = useRemote(`/v1/live-orders/${id}`, undefined, 5000),
+/** Paying the merchant directly: live orders, or ordinary MoMo orders (live=false). */
+export function LivePayment({ id, live = true }: { id: string; live?: boolean }) {
+  const root = live ? `/v1/live-orders/${id}` : `/v1/orders/${id}`;
+  const order = useRemote(live ? root : `${root}/payment`, undefined, 5000),
     [file, setFile] = useState<File | null>(null),
     [progress, setProgress] = useState(0),
     [busy, setBusy] = useState(false),
@@ -851,7 +853,7 @@ export function LivePayment({ id }: { id: string }) {
     o = order.data?.order || order.data;
   return (
     <section className="a-page narrow">
-      <h1>Your live order</h1>
+      <h1>{live ? "Your live order" : "Pay for your order"}</h1>
       <Notice error={error || order.error} retry={order.reload} />
       {!o ? (
         <Busy />
@@ -902,13 +904,13 @@ export function LivePayment({ id }: { id: string }) {
                 setError(null);
                 try {
                   const r = await command(
-                    `/v1/live-orders/${id}/receipts`,
+                    `${root}/receipts`,
                     { type: "image/png", size: blob.size, cropped: true },
                     key.current,
                   );
                   await putFile(r.uploadUrl, blob, "image/png", setProgress);
                   await command(
-                    `/v1/live-orders/${id}/receipts/${r.receiptId}/complete`,
+                    `${root}/receipts/${r.receiptId}/complete`,
                     {},
                   );
                   setFile(null);

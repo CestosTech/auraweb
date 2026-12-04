@@ -1,6 +1,7 @@
 import { SocialModeration } from "./Social";
 import { AdminCommandCenter } from "../components/AdminCommandCenter";
 import { PricingAdmin } from "./Pricing";
+import { AdminMoney } from "./Money";
 import { SupportAdminInbox } from "./Messages";
 import { enablePush } from "./Notifications";
 import React, { useEffect, useRef, useState } from "react";
@@ -256,6 +257,9 @@ export function AdminConsole() {
         <button type="button" className={!social && tab === "pricing" ? "active" : ""} onClick={() => { setSocial(false); setTab("pricing"); }}>
           Pricing &amp; neighbourhoods
         </button>
+        <button type="button" className={!social && tab === "money" ? "active" : ""} onClick={() => { setSocial(false); setTab("money"); }}>
+          Money &amp; settlements
+        </button>
         <button type="button" className={!social && tab === "analytics" ? "active" : ""} onClick={() => setTab("analytics")}>
           Analytics
         </button>
@@ -286,6 +290,7 @@ export function AdminConsole() {
       {tab === "support" && <SupportAdminInbox initialId={section === "support" ? targetId : ""} />}
       {tab === "analytics" && <ProductAnalytics />}
       {!social && tab === "pricing" && <PricingAdmin />}
+      {!social && tab === "money" && <AdminMoney />}
       {(tab === "applications" || tab === "audit") && <>
       <Notice error={error} retry={() => load()} />
       {tab === "applications" ? (

@@ -21,3 +21,13 @@ html[data-theme="dark"] .a-promo-applied { background: rgba(4, 135, 71, .22); co
 .a-order-item .a-list-card { margin-bottom: 0; }
 .a-order-rate { display: flex; align-items: center; gap: 8px; padding: 8px 4px 0; font-size: 14px; }
 .a-order-rate .a-stars { color: #f4b400; letter-spacing: 1px; }
+.a-money-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin: 12px 0; }
+.a-money-figures small { display: block; color: var(--muted, #5f6b63); }
+.a-money-figures strong { font-size: 18px; }
+.a-money-line { padding: 10px 0; border-bottom: 1px solid rgba(0, 0, 0, .08); gap: 12px; }
+html[data-theme="dark"] .a-money-line { border-bottom-color: rgba(255, 255, 255, .12); }
+.a-money-line span { min-width: 0; overflow-wrap: anywhere; }
+.a-money-line small { display: block; color: var(--muted, #5f6b63); }
+.a-money-rate { gap: 8px; align-items: flex-end; }
+.a-money-rate .a-field { flex: 1; margin: 0; }
+.a-admin-money .a-card { margin-bottom: 16px; }

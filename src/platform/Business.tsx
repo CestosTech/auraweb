@@ -16,6 +16,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { command } from "../utils/commandApi";
+import { MerchantMoney, MomoPaymentCheck, momoToCheck } from "./Money";
 import { usePlatform, go } from "./context";
 import { useAuth } from "../context/AuthContext";
 import { useRemote, friendly } from "./hooks";
@@ -335,6 +336,7 @@ function CommerceWorkspace({
     [profile, setProfile] = useState(false),
     [tables, setTables] = useState(false),
     [fees, setFees] = useState(false),
+    [moneyOpen, setMoney] = useState(false),
     [item, setItem] = useState<Row | null>(null),
     [promotion, setPromotion] = useState<Row | null>(null),
     [rider, setRider] = useState(false),
@@ -449,6 +451,9 @@ function CommerceWorkspace({
           >
             <Truck size={17} />
             Delivery fees by neighbourhood
+          </Button>
+          <Button secondary disabled={!data || data.profileRequired} onClick={() => setMoney(true)}>
+            Money
           </Button>
           <Button secondary onClick={dash.reload}>
             <RefreshCw size={17} />
@@ -696,6 +701,7 @@ function CommerceWorkspace({
           }}
         />
       )}
+      {moneyOpen && <MerchantMoney merchantId={id} onClose={() => setMoney(false)} />}
       {fees && data && (
         <DeliveryFeesEditor
           merchantId={id}
@@ -792,7 +798,8 @@ export function MerchantOrder({
     [assign, setAssign] = useState(false),
     [driver, setDriver] = useState(""),
     [reject, setReject] = useState(false),
-    [reason, setReason] = useState("");
+    [reason, setReason] = useState(""),
+    [payment, setPayment] = useState(false);
   const grocery = o.orderType === "supermarket" || o.orderType === "lifestyle";
   const stage = o.fulfillmentStage || "awaiting_confirmation";
   const next = grocery
@@ -861,6 +868,21 @@ export function MerchantOrder({
         </div>
         <span className="a-status">{label(grocery ? stage : o.status)}</span>
       </div>
+      {momoToCheck(o) && (
+        <Button secondary onClick={() => setPayment(true)}>
+          {o.paymentStatus === "receipt_uploaded" ? "Review MoMo receipt" : "Check MoMo payment"}
+        </Button>
+      )}
+      {payment && (
+        <MomoPaymentCheck
+          order={o}
+          onClose={() => setPayment(false)}
+          onDone={() => {
+            setPayment(false);
+            onUpdated();
+          }}
+        />
+      )}
       {o.diningTable && (
         <p>
           {o.diningTable.area} · {o.diningTable.name}

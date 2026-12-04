@@ -29,6 +29,7 @@ import { RoomPlan } from "./Tables";
 import "./fares.css";
 import "./order-extras.css";
 import { PromoField, RateOrderDialog, TipPicker } from "./OrderExtras";
+import { needsMomoPayment } from "./Money";
 export const merchantId = (l: Line) =>
   l.kind === "food"
     ? l.item.restaurantId
@@ -323,7 +324,11 @@ export function Checkout({
     // Tips are for delivery riders; promo codes are checked by the server.
     [tipMinor, setTipMinor] = useState(0),
     [promoCode, setPromoCode] = useState<string | null>(null),
-    [promoError, setPromoError] = useState<string | null>(null);
+    [promoError, setPromoError] = useState<string | null>(null),
+    // Aura Points (1 point = 1 cent) pay for up to half the food.
+    [usePoints, setUsePoints] = useState(false);
+  const points = useRemote(liveId ? null : "/v1/aura-points");
+  const pointsBalance = Number(points.data?.balance ?? 0);
   const pending = useRef<{ key: string; body: Row } | null>(null),
     edited = useRef(false);
   useEffect(() => {
@@ -351,6 +356,7 @@ export function Checkout({
     paymentMethod: payment,
     tipMinor: mode === "delivery" && !liveId ? tipMinor : 0,
     ...(promoCode && !liveId ? { promoCode } : {}),
+    ...(usePoints && pointsBalance > 0 && !liveId ? { pointsToSpend: pointsBalance } : {}),
     ...(mode === "dine-in" && table ? { diningTableId: table } : {}),
     // The delivery fee depends on the neighbourhood of the pin.
     ...(mode === "delivery" && details.coords
@@ -440,6 +446,7 @@ export function Checkout({
       setUncertain(false);
       toast("Order submitted. You can track it in Orders.");
       if (liveId) go("/live-payments/" + (result.order?.id ?? result.id));
+      else if (result.order?.manualPayment) go("/payments/" + result.order.id);
       onPlaced(result.order?.id ?? result.id);
     } catch (e: any) {
       setError(friendly(e));
@@ -488,6 +495,9 @@ export function Checkout({
               ["Tax", quote.tax],
               ...(Number(quote.discount) > 0
                 ? [[quote.promo?.code ? `Promo ${quote.promo.code}` : "Discount", -Number(quote.discount)]]
+                : []),
+              ...(Number(quote.pointsDiscount) > 0
+                ? [[`Aura Points (${quote.pointsSpent})`, -Number(quote.pointsDiscount)]]
                 : []),
               ...(Number(quote.tip) > 0 ? [["Tip for your rider", quote.tip]] : []),
               ["Total", quote.total],
@@ -542,6 +552,19 @@ export function Checkout({
             }}
             onRemove={() => !busy && !uncertain && setPromoCode(null)}
           />
+          {pointsBalance > 0 && (
+            <label className="a-check" style={{ display: "flex", gap: 8, marginTop: 12 }}>
+              <input
+                type="checkbox"
+                checked={usePoints}
+                disabled={busy || uncertain}
+                onChange={(e) => setUsePoints(e.target.checked)}
+              />
+              <span>
+                Use my Aura Points — you have {pointsBalance} ({money(pointsBalance / 100)}). Points pay for up to half the food.
+              </span>
+            </label>
+          )}
         </section>
       )}
       <fieldset disabled={busy || uncertain}>
@@ -619,8 +642,13 @@ export function Checkout({
               : [
                   { value: "cod-usd", label: "Cash USD" },
                   { value: "cod-lrd", label: "Cash LRD" },
-                  { value: "momo-mtn", label: "MTN MoMo" },
-                  { value: "orange-money", label: "Orange Money" },
+                  // MoMo only on the network the business can receive.
+                  ...(quote?.payTo?.network === "momo-mtn"
+                    ? [{ value: "momo-mtn", label: `MTN MoMo to ${quote.payTo.recipientName}` }]
+                    : []),
+                  ...(quote?.payTo?.network === "orange-money"
+                    ? [{ value: "orange-money", label: `Orange Money to ${quote.payTo.recipientName}` }]
+                    : []),
                 ]
           }
         />
@@ -889,6 +917,11 @@ export function OrdersPage() {
                 </p>
                 <small>{new Date(o.createdAt).toLocaleString()}</small>
               </button>
+              {needsMomoPayment(o) && (
+                <div className="a-order-rate">
+                  <Button onClick={() => go(`/payments/${o.id}`)}>Pay with MoMo</Button>
+                </div>
+              )}
               {stars ? (
                 <div className="a-order-rate">
                   <span className="a-stars" aria-label={`You rated ${stars} out of 5`}>
