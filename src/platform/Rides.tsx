@@ -29,6 +29,7 @@ import {
   formatDuration,
 } from "./Location";
 import { KekehIcon } from "../components/KekehIcon";
+import { RateDriver, RideSafety } from "./Safety";
 import "./fares.css";
 
 type VehicleOption = {
@@ -184,6 +185,23 @@ function VehicleIcon({ id, size = 22 }: { id: string; size?: number }) {
   return <Car size={size} />;
 }
 
+const RATED_KEY = "aura-rated-rides";
+function ratedRideIds(): string[] {
+  try {
+    const ids = JSON.parse(localStorage.getItem(RATED_KEY) || "[]");
+    return Array.isArray(ids) ? ids : [];
+  } catch {
+    return [];
+  }
+}
+function rememberRated(id: string) {
+  try {
+    localStorage.setItem(RATED_KEY, JSON.stringify([...ratedRideIds(), id].slice(-30)));
+  } catch {
+    /* private mode: the prompt just shows again */
+  }
+}
+
 export function Rides() {
   const { user } = useAuth();
   const { requireLogin } = usePlatform(),
@@ -208,7 +226,8 @@ export function Rides() {
     [locatingPickup, setLocatingPickup] = useState(false),
     [error, setError] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
-    [now, setNow] = useState(Date.now());
+    [now, setNow] = useState(Date.now()),
+    [ratedRides, setRatedRides] = useState<string[]>(ratedRideIds);
   const key = useRef(crypto.randomUUID());
   const autoLocated = useRef(false);
 
@@ -240,6 +259,16 @@ export function Rides() {
   const ride = mine.data?.active,
     active =
       ride && !["completed", "cancelled", "expired"].includes(ride.status);
+  // The latest trip, once completed with a driver, can be rated for 30 days.
+  const latest = ((mine.data?.rides || []) as Row[])[0],
+    toRate =
+      !active &&
+      latest?.status === "completed" &&
+      latest.driverId &&
+      !ratedRides.includes(latest.id) &&
+      Date.now() - Number(latest.updatedAt || 0) < 30 * 86400000
+        ? latest
+        : null;
 
   // Auto-detect user's current location as initial Pickup (Bolt / Uber style)
   const detectPickupGps = () => {
@@ -729,6 +758,8 @@ export function Rides() {
                   </div>
                 )}
 
+                <RideSafety ride={ride} />
+
                 <Button
                   secondary
                   className="a-rides-cancel-btn"
@@ -740,6 +771,19 @@ export function Rides() {
               </div>
             ) : (
               <div className="a-rides-booking">
+                {toRate && (
+                  <RateDriver
+                    ride={toRate}
+                    onDone={() => {
+                      rememberRated(toRate.id);
+                      setRatedRides((r) => [...r, toRate.id]);
+                    }}
+                    onSkip={() => {
+                      rememberRated(toRate.id);
+                      setRatedRides((r) => [...r, toRate.id]);
+                    }}
+                  />
+                )}
                 {/* Bolt / Uber segmented Ride vs Send Parcel switcher */}
                 <div className="a-rides-mode-switch" role="tablist">
                   <button
@@ -1007,6 +1051,7 @@ export function Driver() {
       plate: "",
     }),
     [price, setPrice] = useState(""),
+    [pin, setPin] = useState(""),
     [error, setError] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [tracking, setTracking] = useState(false);
@@ -1096,8 +1141,10 @@ export function Driver() {
   const ride = state.data?.ride;
   const act = async (path: string, body: Row) => {
     setBusy(true);
+    setError(null);
     try {
       await command(path, body);
+      setPin("");
       state.reload();
     } catch (e) {
       setError(friendly(e));
@@ -1105,6 +1152,7 @@ export function Driver() {
       setBusy(false);
     }
   };
+  const needsPin = !!ride?.codeRequired && ride?.status === "driver_arrived";
   return (
     <section className="a-page narrow">
       <h1>{delivery ? "Your delivery workspace" : "Your driver workspace"}</h1>
@@ -1255,10 +1303,23 @@ export function Driver() {
               "driver_arrived",
               "in_progress",
             ].includes(ride.status) && (
+              <>
+              {needsPin && (
+                <Field label="Rider's PIN" hint="Ask the rider for the 4-digit PIN on their screen.">
+                  <input
+                    inputMode="numeric"
+                    autoComplete="off"
+                    maxLength={4}
+                    value={pin}
+                    onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+                  />
+                </Field>
+              )}
               <Button
-                disabled={busy}
+                disabled={busy || (needsPin && pin.length !== 4)}
                 onClick={() =>
                   act(`/v1/rides/${ride.id}/action`, {
+                    ...(needsPin ? { pin } : {}),
                     action: (
                       {
                         accepted: "driver_en_route",
@@ -1282,6 +1343,7 @@ export function Driver() {
                   )[ride.status]
                 }
               </Button>
+              </>
             )
           )}
         </div>
@@ -1308,7 +1370,12 @@ function DeliveryWork({
   act: (p: string, b: Row) => Promise<void>;
   busy: boolean;
 }) {
-  const orders = useRemote("/v1/orders?scope=driver", undefined, 5000);
+  const orders = useRemote("/v1/orders?scope=driver", undefined, 5000),
+    [codes, setCodes] = useState<Record<string, string>>({});
+  // The last step of a delivery needs the customer's 4-digit code.
+  const finishing = (o: Row) =>
+    !!o.codeRequired &&
+    (o.orderType === "supermarket" ? o.fulfillmentStage === "out_for_delivery" : o.status !== "plating");
   return (
     <>
       {state?.offer && (
@@ -1352,9 +1419,20 @@ function DeliveryWork({
           <h3>{o.restaurantName}</h3>
           <p>{o.deliveryAddress}</p>
           <p>{label(o.fulfillmentStage || o.status)}</p>
+          {!["completed", "cancelled"].includes(o.status) && finishing(o) && (
+            <Field label="Customer's delivery code" hint="Ask the customer for the 4-digit code on their screen.">
+              <input
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={4}
+                value={codes[o.id] || ""}
+                onChange={(e) => setCodes({ ...codes, [o.id]: e.target.value.replace(/\D/g, "") })}
+              />
+            </Field>
+          )}
           {!["completed", "cancelled"].includes(o.status) && (
             <Button
-              disabled={busy}
+              disabled={busy || (finishing(o) && (codes[o.id] || "").length !== 4)}
               onClick={() =>
                 act(
                   `/v1/orders/${o.id}/` +
@@ -1371,11 +1449,13 @@ function DeliveryWork({
                           } as Row
                         )[o.fulfillmentStage],
                         expectedVersion: o.version,
+                        ...(finishing(o) ? { deliveryCode: codes[o.id] } : {}),
                       }
                     : {
                         status:
                           o.status === "plating" ? "en-route" : "completed",
                         expectedVersion: o.version,
+                        ...(finishing(o) ? { deliveryCode: codes[o.id] } : {}),
                       },
                 )
               }

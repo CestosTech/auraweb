@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { command } from "../utils/commandApi";
 import { MerchantMoney, MomoPaymentCheck, momoToCheck } from "./Money";
+import { MerchantHelp } from "./Safety";
 import { usePlatform, go } from "./context";
 import { useAuth } from "../context/AuthContext";
 import { useRemote, friendly } from "./hooks";
@@ -337,6 +338,7 @@ function CommerceWorkspace({
     [tables, setTables] = useState(false),
     [fees, setFees] = useState(false),
     [moneyOpen, setMoney] = useState(false),
+    [helpOpen, setHelpOpen] = useState(false),
     [item, setItem] = useState<Row | null>(null),
     [promotion, setPromotion] = useState<Row | null>(null),
     [rider, setRider] = useState(false),
@@ -454,6 +456,9 @@ function CommerceWorkspace({
           </Button>
           <Button secondary disabled={!data || data.profileRequired} onClick={() => setMoney(true)}>
             Money
+          </Button>
+          <Button secondary disabled={!data || data.profileRequired} onClick={() => setHelpOpen(true)}>
+            Help requests
           </Button>
           <Button secondary onClick={dash.reload}>
             <RefreshCw size={17} />
@@ -702,6 +707,7 @@ function CommerceWorkspace({
         />
       )}
       {moneyOpen && <MerchantMoney merchantId={id} onClose={() => setMoney(false)} />}
+      {helpOpen && <MerchantHelp merchantId={id} onClose={() => setHelpOpen(false)} />}
       {fees && data && (
         <DeliveryFeesEditor
           merchantId={id}

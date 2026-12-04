@@ -133,14 +133,29 @@ export function RateOrderDialog({
   onClose,
   onRated,
 }: {
-  order: { id: string; restaurantName?: string; assignedDriverId?: string | null; diningMode?: string };
+  order: {
+    id: string;
+    restaurantName?: string;
+    assignedDriverId?: string | null;
+    diningMode?: string;
+    items?: { menuItem?: { id?: string; name?: string } }[];
+  };
   onClose: () => void;
   onRated: (stars: number) => void;
 }) {
   const rider = (order.diningMode ?? "delivery") === "delivery" && !!order.assignedDriverId;
+  // Each dish or product once, by its catalog ID.
+  const items = Array.from(
+    new Map(
+      (order.items ?? [])
+        .filter((line) => line.menuItem?.id)
+        .map((line) => [line.menuItem!.id!, line.menuItem!.name || "Item"] as const),
+    ),
+  );
   const [business, setBusiness] = useState(0),
     [riderStars, setRiderStars] = useState(0),
     [comment, setComment] = useState(""),
+    [itemStars, setItemStars] = useState<Record<string, number>>({}),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null);
   const send = async () => {
@@ -151,6 +166,7 @@ export function RateOrderDialog({
         merchantStars: business,
         merchantComment: comment.trim(),
         ...(rider && riderStars ? { riderStars } : {}),
+        ...(Object.keys(itemStars).length ? { itemStars } : {}),
       });
       onRated(business);
     } catch (e) {
@@ -164,6 +180,19 @@ export function RateOrderDialog({
       <p>Your review shows with your first name and initial.</p>
       <Stars label={order.restaurantName || "The food"} value={business} onChange={setBusiness} />
       {rider && <Stars label="Your rider (optional)" value={riderStars} onChange={setRiderStars} />}
+      {items.length > 0 && (
+        <div className="a-item-stars">
+          <p>Rate what you ordered (optional)</p>
+          {items.map(([itemId, name]) => (
+            <Stars
+              key={itemId}
+              label={name}
+              value={itemStars[itemId] ?? 0}
+              onChange={(n) => setItemStars((all) => ({ ...all, [itemId]: n }))}
+            />
+          ))}
+        </div>
+      )}
       <Field label="Your review (optional)">
         <textarea
           rows={3}

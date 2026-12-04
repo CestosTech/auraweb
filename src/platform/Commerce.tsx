@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Store,
   Trash2,
+  LifeBuoy,
 } from "lucide-react";
 import { command } from "../utils/commandApi";
 import { useAuth } from "../context/AuthContext";
@@ -30,6 +31,7 @@ import "./fares.css";
 import "./order-extras.css";
 import { PromoField, RateOrderDialog, TipPicker } from "./OrderExtras";
 import { needsMomoPayment } from "./Money";
+import { DeliveryCode, HelpDialog, HelpRequests } from "./Safety";
 export const merchantId = (l: Line) =>
   l.kind === "food"
     ? l.item.restaurantId
@@ -802,7 +804,8 @@ export function OrdersPage() {
     [staleBusy, setStaleBusy] = useState(false),
     [staleError, setStaleError] = useState<string | null>(null),
     [rating, setRating] = useState<Row | null>(null),
-    [rated, setRated] = useState<Record<string, number>>({});
+    [rated, setRated] = useState<Record<string, number>>({}),
+    [helpVersion, setHelpVersion] = useState(0);
   useEffect(() => {
     void requireLogin();
   }, []);
@@ -940,6 +943,7 @@ export function OrdersPage() {
           );
         })
       )}
+      <HelpRequests key={helpVersion} path="/v1/help" as="customer" hideEmpty />
       {rating && (
         <RateOrderDialog
           order={rating as any}
@@ -952,7 +956,11 @@ export function OrdersPage() {
         />
       )}
       {selected && (
-        <OrderDetail id={selected} onClose={() => setSelected(null)} />
+        <OrderDetail
+          id={selected}
+          onClose={() => setSelected(null)}
+          onHelp={() => setHelpVersion((n) => n + 1)}
+        />
       )}
       {stalePrompt && !selected && (
         <Dialog title="Still waiting for this order?" onClose={keepWaiting}>
@@ -986,9 +994,11 @@ export function orderArrivalText(eta: Row) {
 export function OrderDetail({
   id,
   onClose,
+  onHelp,
 }: {
   id: string;
   onClose: () => void;
+  onHelp?: () => void;
 }) {
   const order = useRemote(`/v1/orders/${id}`, undefined, 5000),
     events = useRemote(`/v1/orders/${id}/events`, undefined, 5000),
@@ -1003,7 +1013,10 @@ export function OrderDetail({
   const o = order.data?.order,
     { confirm, toast } = usePlatform(),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState<string | null>(null);
+    [helpOpen, setHelpOpen] = useState(false),
+    [error, setError] = useState<string | null>(null),
+    { user } = useAuth(),
+    mine = !!o && !!user && o.customerId === user.uid;
   const cancel = async () => {
     if (
       !(await confirm(
@@ -1070,6 +1083,12 @@ export function OrderDetail({
               </article>
             ))}
           </div>
+          {mine &&
+            o.diningMode === "delivery" &&
+            o.codeRequired &&
+            !["completed", "cancelled", "rejected", "delivered"].includes(o.status) && (
+              <DeliveryCode orderId={o.id} />
+            )}
           {o.diningMode === "delivery" && (
             <>
               {" "}
@@ -1147,10 +1166,29 @@ export function OrderDetail({
             <strong>Total</strong>
             <strong>{money(o.total)}</strong>
           </div>
-          {["received", "accepted"].includes(o.status) && (
-            <Button secondary danger disabled={busy} onClick={cancel}>
-              Cancel order
-            </Button>
+          <div className="a-row" style={{ gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+            {["received", "accepted"].includes(o.status) && (
+              <Button secondary danger disabled={busy} onClick={cancel}>
+                Cancel order
+              </Button>
+            )}
+            {mine && !["cancelled", "rejected"].includes(o.status) && (
+              <Button secondary onClick={() => setHelpOpen(true)}>
+                <LifeBuoy size={16} />
+                Get help
+              </Button>
+            )}
+          </div>
+          {helpOpen && (
+            <HelpDialog
+              order={o}
+              onClose={() => setHelpOpen(false)}
+              onDone={() => {
+                setHelpOpen(false);
+                toast("Request sent. The business will reply here.");
+                onHelp?.();
+              }}
+            />
           )}
         </>
       ) : order.loading ? (
