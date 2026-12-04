@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, AlertTriangle, BellRing, Bike, Clock3, MapPin, Package, RefreshCw, Search, ShieldCheck, Utensils, X } from 'lucide-react';
 import { command } from '../utils/commandApi';
 
-type Driver = { uid: string; name: string; phone?: string; deliveryStatus: string; rideStatus: string; vehicleType?: string; location?: { lat: number; lng: number }; lastLocationAt?: number };
+type Driver = { uid: string; name: string; phone?: string; deliveryStatus: string; deliveryVehicleType?: string; rideStatus: string; vehicleType?: string; location?: { lat: number; lng: number }; lastLocationAt?: number };
 type Operation = { id: string; version: number; status: string; updatedAt?: string | number; createdAt?: string | number; orderType?: string; requestType?: string; parcelType?: string; parcelSize?: string; diningMode?: string; restaurantId?: string; restaurantName?: string; ownerUid?: string; customerName?: string; customerPhone?: string; riderName?: string; deliveryAddress?: string; destinationAddress?: string; pickupAddress?: string; deliveryArea?: string; deliveryFee?: number; total?: number; totalUsd?: number; assignedDriverId?: string; assignedDriverName?: string; vehicleType?: string; pickupDistanceMeters?: number; deliveryItems?: Array<{ name?: string; quantity?: number }>; items?: Array<{ name?: string; quantity?: number }> };
 type Snapshot = { orders: Operation[]; rides: Operation[]; drivers: Driver[]; refreshedAt: number };
 type Filter = 'all' | 'food' | 'other' | 'package' | 'ride';
@@ -23,6 +23,7 @@ const ago = (value?: string | number) => {
 const statusName = (value?: string) => (value || 'unknown').replaceAll('_', ' ').replaceAll('-', ' ');
 const safeError = (error: any) => {
   const code = String(error?.code ?? '');
+  if (code === 'MOTORBIKE_REQUIRED') return 'Choose a courier available on a motorbike.';
   if (code === 'VERSION_CONFLICT' || code === 'RIDE_CHANGED') return 'This item changed. Refresh the Command Center and retry.';
   if (code === 'RIDER_UNAVAILABLE' || code === 'DRIVER_UNAVAILABLE' || code === 'DRIVER_BUSY') return 'That rider is no longer available. Choose another rider.';
   if (code === 'RIDER_TOO_FAR' || code === 'DRIVER_TOO_FAR') return 'That rider is outside the current service area.';
@@ -109,7 +110,7 @@ export const AdminCommandCenter: React.FC<{ onClose: () => void; embedded?: bool
           const isFood = row._kind === 'food';
           const driverOptions = (data?.drivers ?? []).filter(d => (isRide
             ? d.rideStatus === 'available' && d.deliveryStatus !== 'busy'
-            : d.deliveryStatus === 'available' && d.rideStatus !== 'busy') && (!isRide || !row.vehicleType || d.vehicleType === row.vehicleType));
+            : d.deliveryVehicleType === 'motorbike' && d.deliveryStatus === 'available' && d.rideStatus !== 'busy') && (!isRide || !row.vehicleType || d.vehicleType === row.vehicleType));
           const delivery = (row.diningMode ?? 'delivery') === 'delivery';
           const allowed = (activeStatuses[row.status] ?? []).filter(value => row.diningMode === 'delivery' || value !== 'en-route');
           const canDispatch = isRide ? dispatchableRides.has(row.status) : isFood && delivery && !row.assignedDriverId && ['received', 'preparing', 'plating'].includes(row.status);
