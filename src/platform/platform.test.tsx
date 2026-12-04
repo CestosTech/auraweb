@@ -448,7 +448,7 @@ it("a guest checkout resumes after verified login rather than showing an unauthe
   );
   const root = render(<WebPlatform />);
   await userEvent.click(
-    await screen.findByRole("button", { name: /Basket 1/ }),
+    await screen.findByRole("button", { name: /^Basket\s*1$/ }),
   );
   await userEvent.click(
     await screen.findByRole("button", { name: "Continue to checkout" }),
