@@ -32,6 +32,7 @@ import "./order-extras.css";
 import { PromoField, RateOrderDialog, TipPicker } from "./OrderExtras";
 import { needsMomoPayment } from "./Money";
 import { DeliveryCode, HelpDialog, HelpRequests } from "./Safety";
+import { AvailabilityNote, PrintTicketButton } from "./MerchantTools";
 export const merchantId = (l: Line) =>
   l.kind === "food"
     ? l.item.restaurantId
@@ -468,6 +469,7 @@ export function Checkout({
       }}
     >
       <p>Check your summary and place your order here.</p>
+      {!liveId && <AvailabilityNote merchant={merchant} />}
       <section className="a-card">
         <h3>Order summary</h3>
         {lines.map((l, i) => (
@@ -995,10 +997,13 @@ export function OrderDetail({
   id,
   onClose,
   onHelp,
+  printable = false,
 }: {
   id: string;
   onClose: () => void;
   onHelp?: () => void;
+  /** The business team sees a Print button for the kitchen ticket. */
+  printable?: boolean;
 }) {
   const order = useRemote(`/v1/orders/${id}`, undefined, 5000),
     events = useRemote(`/v1/orders/${id}/events`, undefined, 5000),
@@ -1069,6 +1074,7 @@ export function OrderDetail({
                 {o.diningTable.area} · {o.diningTable.name}
               </p>
             )}
+            {printable && <PrintTicketButton orderId={o.id} />}
           </div>
           <h3 style={{ marginTop: 24 }}>Order progress</h3>
           <div className="a-timeline">

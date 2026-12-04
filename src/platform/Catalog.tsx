@@ -59,6 +59,7 @@ import {
 import { Gallery } from "./Gallery";
 import { CartSheet } from "./Commerce";
 import { RouteDirectionsDialog } from "./Location";
+import { AvailabilityNote } from "./MerchantTools";
 const merchantOf = (r: Row, k: Kind) =>
   k === "food"
     ? r.restaurantId
@@ -1270,6 +1271,7 @@ function KitchenStorefront({
                 {opensAt ? `Opens at ${opensAt}` : "This kitchen is currently closed. You can still explore its menu."}
               </p>
             )}
+            {!isClosed && <AvailabilityNote merchant={kitchen} />}
           </div>
           {hasContactMeta && (
             <aside className="a-kitchen-meta" aria-label="Kitchen location and contact">

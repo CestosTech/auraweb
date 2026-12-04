@@ -18,6 +18,7 @@ import {
 import { command } from "../utils/commandApi";
 import { MerchantMoney, MomoPaymentCheck, momoToCheck } from "./Money";
 import { MerchantHelp } from "./Safety";
+import { AvailabilityControl, PrintTicketButton, SalesReport } from "./MerchantTools";
 import { usePlatform, go } from "./context";
 import { useAuth } from "../context/AuthContext";
 import { useRemote, friendly } from "./hooks";
@@ -339,6 +340,7 @@ function CommerceWorkspace({
     [fees, setFees] = useState(false),
     [moneyOpen, setMoney] = useState(false),
     [helpOpen, setHelpOpen] = useState(false),
+    [reportOpen, setReportOpen] = useState(false),
     [item, setItem] = useState<Row | null>(null),
     [promotion, setPromotion] = useState<Row | null>(null),
     [rider, setRider] = useState(false),
@@ -424,7 +426,7 @@ function CommerceWorkspace({
               disabled={busy}
               onClick={toggleOpen}
             >
-              {data.restaurant?.isOpen ? "Pause orders" : "Open for orders"}
+              {data.restaurant?.isOpen ? "Set as closed" : "Open for orders"}
             </Button>
           )}
           {data?.restaurant?.published === true && <BusinessShareButton kind={association.kind} id={id} />}
@@ -460,6 +462,11 @@ function CommerceWorkspace({
           <Button secondary disabled={!data || data.profileRequired} onClick={() => setHelpOpen(true)}>
             Help requests
           </Button>
+          {data?.canManage && !data.profileRequired && (
+            <Button secondary onClick={() => setReportOpen(true)}>
+              Sales report
+            </Button>
+          )}
           <Button secondary onClick={dash.reload}>
             <RefreshCw size={17} />
             Refresh
@@ -498,6 +505,9 @@ function CommerceWorkspace({
                   </Button>
                 )}
               </div>
+            )}
+            {data.canManage && !data.profileRequired && data.restaurant?.isOpen !== false && (
+              <AvailabilityControl merchantId={id} merchant={data.restaurant} onChanged={dash.reload} />
             )}
             <div className="a-tabs">
               {["orders", "menu", "riders", "team"].map((v) => (
@@ -708,6 +718,7 @@ function CommerceWorkspace({
       )}
       {moneyOpen && <MerchantMoney merchantId={id} onClose={() => setMoney(false)} />}
       {helpOpen && <MerchantHelp merchantId={id} onClose={() => setHelpOpen(false)} />}
+      {reportOpen && <SalesReport merchantId={id} onClose={() => setReportOpen(false)} />}
       {fees && data && (
         <DeliveryFeesEditor
           merchantId={id}
@@ -781,7 +792,7 @@ function CommerceWorkspace({
       {invite && (
         <TeamInvite merchantId={id} onClose={() => setInvite(false)} />
       )}
-      {order && <OrderDetail id={order} onClose={() => setOrder(null)} />}
+      {order && <OrderDetail id={order} onClose={() => setOrder(null)} printable />}
     </section>
   );
 }
@@ -939,6 +950,7 @@ export function MerchantOrder({
           </p>
         )}
       <div className="a-order-actions">
+        <PrintTicketButton orderId={o.id} />
         {next.map((v: string) => (
           <Button key={v} disabled={busy} onClick={() => update(v)}>
             {v === "preparing" && !grocery

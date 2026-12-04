@@ -30,6 +30,7 @@ import {
 } from "./Location";
 import { KekehIcon } from "../components/KekehIcon";
 import { RateDriver, RideSafety } from "./Safety";
+import { NavLinks } from "./MerchantTools";
 import "./fares.css";
 
 type VehicleOption = {
@@ -1222,6 +1223,10 @@ export function Driver() {
           <p>
             {ride.pickupAddress} → {ride.destinationAddress}
           </p>
+          {["accepted", "driver_en_route", "driver_arrived"].includes(ride.status) && (
+            <NavLinks to={ride.pickupCoords} place="pickup" />
+          )}
+          {ride.status === "in_progress" && <NavLinks to={ride.destinationCoords} place="destination" />}
           {ride.status === "driver_notified" &&
           Number.isInteger(ride.quotedFareMinor) ? (
             <>
@@ -1372,6 +1377,9 @@ function DeliveryWork({
 }) {
   const orders = useRemote("/v1/orders?scope=driver", undefined, 5000),
     [codes, setCodes] = useState<Record<string, string>>({});
+  // Before pickup the courier heads to the business, then to the customer.
+  const pickedUp = (o: Row) =>
+    o.orderType === "supermarket" ? ["dispatched", "out_for_delivery"].includes(o.fulfillmentStage) : o.status === "en-route";
   // The last step of a delivery needs the customer's 4-digit code.
   const finishing = (o: Row) =>
     !!o.codeRequired &&
@@ -1419,6 +1427,12 @@ function DeliveryWork({
           <h3>{o.restaurantName}</h3>
           <p>{o.deliveryAddress}</p>
           <p>{label(o.fulfillmentStage || o.status)}</p>
+          {!["completed", "cancelled"].includes(o.status) &&
+            (pickedUp(o) ? (
+              <NavLinks to={o.deliveryCoords} place="the customer" />
+            ) : (
+              <NavLinks to={o.restaurantCoords} place={o.restaurantName || "the business"} />
+            ))}
           {!["completed", "cancelled"].includes(o.status) && finishing(o) && (
             <Field label="Customer's delivery code" hint="Ask the customer for the 4-digit code on their screen.">
               <input
