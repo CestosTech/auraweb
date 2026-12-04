@@ -14,10 +14,14 @@ import { useAuth } from "../context/AuthContext";
 import { LoginModal } from "../components/LoginModal";
 import { command } from "../utils/commandApi";
 import { useProductAnalytics } from "./useProductAnalytics";
+import { itemPopularity, setPopularitySender } from "./item-popularity";
 import { auth } from "../firebase/config";
 import { Platform, go, Line } from "./context";
 import { Kind, Row, catalogs } from "./model";
 import { Catalog } from "./Catalog";
+// Popularity signals go out as a guest, like search analytics; the server
+// limits them per visitor.
+setPopularitySender((path, body) => command(path, body, undefined, false));
 const AdminConsole = lazy(() =>
   import("./AdminConsole").then((m) => ({ default: m.AdminConsole })),
 );
@@ -230,11 +234,9 @@ function Shell() {
   const toggleSaved = async (kind: string, itemId: string) => {
     if (!(await requireLogin())) return;
     try {
-      await command("/v1/saved", {
-        kind,
-        itemId,
-        saved: !saved.has(`${kind}:${itemId}`),
-      });
+      const next = !saved.has(`${kind}:${itemId}`);
+      await command("/v1/saved", { kind, itemId, saved: next });
+      itemPopularity.favorited(kind, itemId, next);
       savedRemote.reload();
       setPulse((n) => n + 1);
     } catch (e) {

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { Room, RoomEvent, Track, LocalVideoTrack } from "livekit-client";
 import {
   Video,
@@ -126,8 +126,19 @@ export function LiveMarket({ id }: { id?: string }) {
     </section>
   );
 }
+/** The newest live this host ran for [merchantId], if any (lives are newest first). */
+export function lastLiveFor(lives: Row[], merchantId?: string) {
+  return merchantId ? lives.find((l) => l.merchantId === merchantId) : undefined;
+}
+const liveItemIds = (live: Row | undefined) =>
+  (Array.isArray(live?.itemIds) ? live!.itemIds : []).filter(
+    (id: unknown): id is string => typeof id === "string",
+  );
 function Studio({ onClose }: { onClose: () => void }) {
   const portals = useRemote("/v1/portals"),
+    mine = useRemote("/v1/live/mine"),
+    [tab, setTab] = useState<"go" | "recent">("go"),
+    [note, setNote] = useState(""),
     [scope, setScope] = useState<Row | null>(null),
     [form, setForm] = useState<Row>({
       momoNumber: "",
@@ -142,22 +153,74 @@ function Studio({ onClose }: { onClose: () => void }) {
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null);
   const key = useRef(crypto.randomUUID());
+  const lives: Row[] = mine.data?.sessions || [],
+    livesRef = useRef(lives),
+    // A past live chosen with "Use this setup again" before its business loaded.
+    pendingReuse = useRef<Row | null>(null),
+    autoPicked = useRef(false);
+  livesRef.current = lives;
+  const businesses: Row[] = (portals.data?.associations || []).filter(
+    (a: Row) =>
+      ["restaurant", "supermarket", "lifestyle"].includes(a.kind) &&
+      a.status === "active",
+  );
+  const choose = (id: string) => {
+    const a = businesses.find((a: Row) => a.merchantId === id);
+    if (!a) return;
+    setScope({
+      merchantId: id,
+      kind: a.kind === "restaurant" ? "food" : a.kind,
+    });
+  };
+  // Start from the business of the most recent live (if the host still
+  // manages it), or the only business, so the saved setup opens right away.
+  useEffect(() => {
+    if (autoPicked.current || scope || !portals.data || mine.loading) return;
+    autoPicked.current = true;
+    const recent = lives.find((l) =>
+      businesses.some((b) => b.merchantId === l.merchantId),
+    );
+    if (recent) choose(recent.merchantId);
+    else if (businesses.length === 1) choose(businesses[0].merchantId);
+  }, [portals.data, mine.loading, mine.data]);
   useEffect(() => {
     if (!scope) return;
     let alive = true;
     setLoaded(false);
     setError(null);
+    setNote("");
     void Promise.all([
       command("/v1/live/studio", scope),
       command("/v1/live/catalog", scope),
     ])
       .then(([s, c]) => {
         if (alive) {
-          setForm({
-            ...s.setup,
-            momoNumber: String(s.setup.momoNumber || "").replace(/^\+231/, "0"),
-          });
-          setItems(c.items || []);
+          const catalog: Row[] = c.items || [],
+            inCatalog = (ids: string[]) =>
+              ids.filter((id) => catalog.some((i) => i.id === id)).slice(0, 20),
+            next: Row = {
+              ...s.setup,
+              itemIds: Array.isArray(s.setup?.itemIds) ? s.setup.itemIds : [],
+              momoNumber: String(s.setup?.momoNumber || "").replace(/^\+231/, "0"),
+            };
+          const reuse =
+            pendingReuse.current?.merchantId === scope.merchantId
+              ? pendingReuse.current
+              : null;
+          pendingReuse.current = null;
+          const last = reuse ? null : lastLiveFor(livesRef.current, scope.merchantId);
+          if (reuse) {
+            next.title = String(reuse.title || "");
+            next.itemIds = inCatalog(liveItemIds(reuse));
+            next.productLine = "";
+            setNote("Filled in from a past live");
+          } else if (last && !String(next.title || "").trim() && !next.itemIds.length) {
+            next.title = String(last.title || "");
+            next.itemIds = inCatalog(liveItemIds(last));
+            setNote("Filled in from your last live");
+          }
+          setForm(next);
+          setItems(catalog);
           setLoaded(true);
         }
       })
@@ -172,8 +235,108 @@ function Studio({ onClose }: { onClose: () => void }) {
     setForm((f) => ({ ...f, ...v }));
     key.current = crypto.randomUUID();
   };
+  /** Copies a past live's title and products into the Go live form. */
+  const reuse = (live: Row) => {
+    if (!businesses.some((b) => b.merchantId === live.merchantId)) {
+      setError("You no longer manage the business for this live.");
+      return;
+    }
+    setError(null);
+    setTab("go");
+    if (scope?.merchantId === live.merchantId && loaded) {
+      patch({
+        title: String(live.title || ""),
+        itemIds: liveItemIds(live)
+          .filter((id) => items.some((i) => i.id === id))
+          .slice(0, 20),
+        productLine: "",
+      });
+      setNote("Filled in from a past live");
+      return;
+    }
+    pendingReuse.current = live;
+    if (scope?.merchantId !== live.merchantId) choose(live.merchantId);
+  };
+  const tabId = `live-studio${useId().replace(/:/g, "")}`;
   return (
     <Dialog title="Go live" onClose={onClose} wide>
+      <div className="a-tabs a-studio-tabs" role="tablist" aria-label="Live studio">
+        {(
+          [
+            ["go", "Go live"],
+            ["recent", lives.length ? `Recent lives (${lives.length})` : "Recent lives"],
+          ] as const
+        ).map(([value, text]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            id={`${tabId}-${value}-tab`}
+            aria-selected={tab === value}
+            aria-controls={`${tabId}-${value}`}
+            className={tab === value ? "active" : ""}
+            onClick={() => setTab(value)}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+      {tab === "recent" && (
+        <div role="tabpanel" id={`${tabId}-recent`} aria-labelledby={`${tabId}-recent-tab`}>
+          <Notice error={mine.error} retry={mine.reload} />
+          {mine.loading ? (
+            <Busy text="Loading your lives..." />
+          ) : !lives.length ? (
+            <Empty title="No lives yet">
+              <p>
+                Your past lives will show here with their payments. You can
+                reuse one to set up your next live.
+              </p>
+            </Empty>
+          ) : (
+            lives.map((live) => {
+              const business = businesses.find((b) => b.merchantId === live.merchantId);
+              return (
+                <div className="a-list-card a-studio-live" key={live.id}>
+                  <div>
+                    <strong>{live.title || "Untitled live"}</strong>
+                    <p>
+                      {[
+                        business?.name,
+                        label(String(live.status || "")),
+                        `${Number(live.confirmedPayments) || 0} payments confirmed`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  </div>
+                  <div className="a-studio-live-actions">
+                    <Button
+                      secondary
+                      disabled={!business}
+                      title={business ? undefined : "You no longer manage this business"}
+                      onClick={() => reuse(live)}
+                    >
+                      Use this setup again
+                    </Button>
+                    <Button
+                      secondary
+                      onClick={() => {
+                        go("/live/" + live.id);
+                        onClose();
+                      }}
+                    >
+                      Open
+                    </Button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+      {tab === "go" && (
+      <div role="tabpanel" id={`${tabId}-go`} aria-labelledby={`${tabId}-go-tab`}>
       <p>
         Broadcast from an approved merchant account. Buyers pay your MoMo number
         directly and upload a cropped receipt for you to verify.
@@ -181,24 +344,15 @@ function Studio({ onClose }: { onClose: () => void }) {
       <Select
         label="Your business"
         value={scope?.merchantId || ""}
-        options={(portals.data?.associations || [])
-          .filter(
-            (a: Row) =>
-              ["restaurant", "supermarket", "lifestyle"].includes(a.kind) &&
-              a.status === "active",
-          )
-          .map((a: Row) => ({ value: a.merchantId, label: a.name }))}
-        onChange={(id) => {
-          const a = portals.data.associations.find(
-            (a: Row) => a.merchantId === id,
-          );
-          setScope({
-            merchantId: id,
-            kind: a.kind === "restaurant" ? "food" : a.kind,
-          });
-        }}
+        options={businesses.map((a: Row) => ({ value: a.merchantId, label: a.name }))}
+        onChange={choose}
       />
       {scope && !loaded && !error && <Busy text="Restoring your studio..." />}
+      {loaded && note && (
+        <p className="a-studio-note" role="status">
+          {note}
+        </p>
+      )}
       {loaded && (
         <>
           <Field label="Live title">
@@ -308,6 +462,8 @@ function Studio({ onClose }: { onClose: () => void }) {
             {busy ? "Preparing your studio..." : "Open camera preview"}
           </Button>
         </>
+      )}
+      </div>
       )}
       <Notice error={error || portals.error} />
     </Dialog>

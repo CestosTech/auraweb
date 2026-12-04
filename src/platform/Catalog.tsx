@@ -63,6 +63,7 @@ import { AvailabilityNote } from "./MerchantTools";
 import { SearchResults } from "./CustomerPolish";
 import { itemFields, placeFields, rankSearch, suggestionFor } from "./search";
 import { useT } from "./i18n";
+import { ItemPopularity, itemPopularity, pageTracker, usePopularity } from "./item-popularity";
 const merchantOf = (r: Row, k: Kind) =>
   k === "food"
     ? r.restaurantId
@@ -105,6 +106,12 @@ export function Catalog({ kind }: { kind: Kind }) {
     [detail, setDetail] = useState<Row | null>(null),
     [basket, setBasket] = useState(false),
     [nearby, setNearby] = useState("");
+  const popularity = usePopularity(catalogs[kind]),
+    pages = useRef(pageTracker());
+  // Count each item opened, however it was opened (card, link, search).
+  useEffect(() => {
+    if (detail?.id) itemPopularity.opened(catalogs[kind], String(detail.id));
+  }, [detail?.id, kind]);
   const manual = useRef(Boolean(merchant));
   const paginationSentinel = useRef<HTMLDivElement>(null);
   const pagingRef = useRef(false);
@@ -310,8 +317,7 @@ export function Catalog({ kind }: { kind: Kind }) {
   const searchText = query.trim(),
     itemHits = searchText ? rankSearch(items, searchText, itemFields) : [],
     itemScore = new Map(itemHits.map((h) => [h.item.id, h.score]));
-  const filtered = items
-    .filter((r) => {
+  const matching = items.filter((r) => {
       if (
         kind === "food" &&
         !merchant &&
@@ -361,16 +367,25 @@ export function Catalog({ kind }: { kind: Kind }) {
       if (filters.yearMin && Number(r.year) < Number(filters.yearMin))
         return false;
       return true;
-    })
-    .sort((a, b) =>
-      filters.sort === "price_asc"
-        ? deal(a).price - deal(b).price
-        : filters.sort === "price_desc"
-          ? deal(b).price - deal(a).price
-          : searchText
-            ? (itemScore.get(b.id) ?? 0) - (itemScore.get(a.id) ?? 0)
-            : 0,
-    );
+    });
+  // Price sorts and search keep their own ranking. Otherwise every item gets
+  // a fair turn and popular ones come up more often (see item-popularity.ts).
+  const pageOf = pages.current(items.map((r) => String(r.id)));
+  const filtered =
+    filters.sort || searchText || tab === "saved"
+      ? matching.sort((a, b) =>
+          filters.sort === "price_asc"
+            ? deal(a).price - deal(b).price
+            : filters.sort === "price_desc"
+              ? deal(b).price - deal(a).price
+              : searchText
+                ? (itemScore.get(b.id) ?? 0) - (itemScore.get(a.id) ?? 0)
+                : 0,
+        )
+      : popularity.order(matching, (r) => String(r.id), {
+          kind: catalogs[kind],
+          page: (r) => pageOf(String(r.id)),
+        });
   const shopRows = shops.data?.items || [];
   // Customers searching food, groceries or shopping see grouped results.
   const searching =
@@ -417,7 +432,20 @@ export function Catalog({ kind }: { kind: Kind }) {
     });
   const bf = filtered.filter((i) => deal(i).blackFriday),
     sales = filtered.filter((i) => deal(i).active && !deal(i).blackFriday);
-  const spotlightPool = [...filtered].sort((a, b) => {
+  // The business's featured picks stay first. After them, popular dishes and
+  // chef specials come up more often, but every item gets a turn.
+  const featuredRank = (r: Row) => {
+    const i = featuredItemIds.indexOf(r.id);
+    return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+  };
+  const spotlightPool = ItemPopularity.enabled
+    ? popularity
+        .order(filtered, (r) => String(r.id), {
+          kind: catalogs[kind],
+          boost: (r) => (r.isChefSpecial ? 2 : 0) + (r.isPopular ? 1 : 0),
+        })
+        .sort((a, b) => featuredRank(a) - featuredRank(b))
+    : [...filtered].sort((a, b) => {
     const af = featuredItemIds.indexOf(a.id),
       bf = featuredItemIds.indexOf(b.id);
     if (af >= 0 || bf >= 0)
