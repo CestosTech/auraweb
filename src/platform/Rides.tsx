@@ -31,6 +31,8 @@ import {
 import { KekehIcon } from "../components/KekehIcon";
 import { RateDriver, RideSafety } from "./Safety";
 import { NavLinks } from "./MerchantTools";
+import { SchedulePicker, scheduleWhen } from "./CustomerPolish";
+import { statusText, useLang, useT } from "./i18n";
 import "./fares.css";
 
 type VehicleOption = {
@@ -130,6 +132,11 @@ function rideStatusHeadline(status?: string, driverName?: string): {
   subtitle: string;
 } {
   switch (status) {
+    case "scheduled":
+      return {
+        title: "Trip scheduled",
+        subtitle: "We start finding a driver 10 minutes before pickup",
+      };
     case "requested":
     case "searching":
       return {
@@ -205,7 +212,9 @@ function rememberRated(id: string) {
 
 export function Rides() {
   const { user } = useAuth();
-  const { requireLogin } = usePlatform(),
+  const { requireLogin, confirm, toast } = usePlatform(),
+    tr = useT(),
+    lang = useLang(),
     mine = useRemote("/v1/rides", undefined, 3000),
     savedPlaces = useRemote(user ? "/v1/places/saved" : null),
     [pickup, setPickup] = useState<Row | null>(null),
@@ -228,7 +237,10 @@ export function Rides() {
     [error, setError] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [now, setNow] = useState(Date.now()),
-    [ratedRides, setRatedRides] = useState<string[]>(ratedRideIds);
+    [ratedRides, setRatedRides] = useState<string[]>(ratedRideIds),
+    // A trip booked ahead: 20 minutes to 7 days from now.
+    [scheduledFor, setScheduledFor] = useState<number | null>(null),
+    [cancelling, setCancelling] = useState<string | null>(null);
   const key = useRef(crypto.randomUUID());
   const autoLocated = useRef(false);
 
@@ -259,7 +271,25 @@ export function Rides() {
 
   const ride = mine.data?.active,
     active =
-      ride && !["completed", "cancelled", "expired"].includes(ride.status);
+      ride && !["completed", "cancelled", "expired", "scheduled"].includes(ride.status);
+  // Scheduled trips wait in a list until matching starts; they are not the active ride.
+  const upcoming = ((mine.data?.rides || []) as Row[])
+    .filter((r) => r.status === "scheduled")
+    .sort((a, b) => Number(a.scheduledFor) - Number(b.scheduledFor));
+  const cancelUpcoming = async (trip: Row) => {
+    if (!(await confirm(tr("rides.cancelAsk"), tr("rides.cancelBody"), tr("rides.cancelTrip")))) return;
+    setCancelling(trip.id);
+    setError(null);
+    try {
+      await command(`/v1/rides/${trip.id}/action`, { action: "cancel", expectedVersion: trip.version });
+      toast(tr("rides.cancelled"));
+      mine.reload();
+    } catch (e) {
+      setError(friendly(e));
+    } finally {
+      setCancelling(null);
+    }
+  };
   // The latest trip, once completed with a driver, can be rated for 30 days.
   const latest = ((mine.data?.rides || []) as Row[])[0],
     toRate =
@@ -473,13 +503,21 @@ export function Rides() {
           vehicleType: vehicle,
           requestType,
           ...(requestType === "delivery" ? { parcelType, parcelSize } : {}),
+          ...(scheduledFor ? { scheduledFor } : {}),
         },
         key.current,
       );
       mine.reload();
       key.current = crypto.randomUUID();
+      if (scheduledFor) {
+        toast(tr("rides.scheduledToast"));
+        setScheduledFor(null);
+        setQuote(null);
+        setQuoteNonce((n) => n + 1);
+      }
     } catch (e: any) {
-      if (QUOTE_CHANGED.has(e?.code)) {
+      if (e?.code === "INVALID_SCHEDULE") setError(tr("when.invalidRide"));
+      else if (QUOTE_CHANGED.has(e?.code)) {
         key.current = crypto.randomUUID();
         setQuote(null);
         setQuoteNonce((n) => n + 1);
@@ -535,7 +573,7 @@ export function Rides() {
                 {active ? (
                   <span className="a-rides-hud-pill live">
                     <i aria-hidden="true" />
-                    {label(ride.status)}
+                    {statusText(lang, ride.status)}
                   </span>
                 ) : previewLoading ? (
                   <span className="a-rides-hud-pill">
@@ -576,6 +614,31 @@ export function Rides() {
           <div className="a-rides-sheet">
             <div className="a-rides-grab" aria-hidden="true" />
             <Notice error={error || mine.error} retry={mine.reload} />
+            {upcoming.length > 0 && (
+              <section className="a-upcoming" aria-labelledby="upcoming-trips">
+                <h2 id="upcoming-trips">{tr("rides.upcoming")}</h2>
+                <ul>
+                  {upcoming.map((trip) => (
+                    <li key={trip.id}>
+                      <span>
+                        <strong>
+                          {scheduleWhen(Number(trip.scheduledFor), lang)} · {statusText(lang, trip.status)}
+                        </strong>
+                        {trip.pickupAddress} → {trip.destinationAddress}
+                      </span>
+                      <Button
+                        secondary
+                        disabled={cancelling === trip.id}
+                        aria-label={`${tr("rides.cancelTrip")}: ${trip.pickupAddress} → ${trip.destinationAddress}`}
+                        onClick={() => void cancelUpcoming(trip)}
+                      >
+                        {tr("rides.cancelTrip")}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
             {active ? (
               <div className="a-rides-active">
@@ -977,6 +1040,17 @@ export function Rides() {
                   })}
                 </div>
 
+                <SchedulePicker
+                  value={scheduledFor}
+                  onChange={(at) => {
+                    setScheduledFor(at);
+                    key.current = crypto.randomUUID();
+                  }}
+                  minMinutes={20}
+                  nowLabel="when.rideNow"
+                  disabled={busy}
+                />
+
                 {pickup && destination && user && (
                   <FareCard
                     quote={quote}
@@ -1006,7 +1080,7 @@ export function Rides() {
                             ? previewLoading
                               ? "Getting your fare…"
                               : "Fare unavailable"
-                            : `${requestType === "delivery" ? "Send with" : "Book"} ${selectedVehicle.name} · ${money(quote.fareMinor / 100)}`}
+                            : `${scheduledFor ? tr("when.schedule") : requestType === "delivery" ? "Send with" : "Book"} ${selectedVehicle.name} · ${money(quote.fareMinor / 100)}`}
                   </Button>
                   <div className="a-rides-trust">
                     <ShieldCheck size={14} />

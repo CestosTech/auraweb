@@ -49,15 +49,17 @@ import { ServicesMarket } from "./Services";
 import { LegalPage, LegalLinks } from "./Legal";
 import { useSeo } from "./seo";
 import "./platform.css";
-const nav = [
-  ["/events", "Events"],
-  ["/community", "Community"],
-  ["/", "Food"],
-  ["/groceries", "Groceries"],
-  ["/lifestyle", "Shopping"],
-  ["/homes", "Homes"],
-  ["/motors", "Motors"],
-  ["/services", "Services"],
+import { LanguageSwitch, OfflineBanner } from "./CustomerPolish";
+import { Key, useT } from "./i18n";
+const nav: [string, Key][] = [
+  ["/events", "nav.events"],
+  ["/community", "nav.community"],
+  ["/", "nav.food"],
+  ["/groceries", "nav.groceries"],
+  ["/lifestyle", "nav.shopping"],
+  ["/homes", "nav.homes"],
+  ["/motors", "nav.motors"],
+  ["/services", "nav.services"],
 ];
 export default function WebPlatform() {
   return mapsKey ? (
@@ -70,6 +72,7 @@ export default function WebPlatform() {
 }
 function Shell() {
   const { user, logout, syncCurrentUser } = useAuth(),
+    tr = useT(),
     [url, setUrl] = useState(location.pathname + location.search),
     [login, setLogin] = useState(false),
     [toast, setToast] = useState(""),
@@ -466,8 +469,8 @@ function Shell() {
               aura<span>Made for your everyday.</span>
             </div>
           </button>
-          <nav className="a-main-nav" ref={navRef} aria-label="Main apps">
-            {nav.map(([href, title]) => {
+          <nav className="a-main-nav" ref={navRef} aria-label={tr("nav.apps")}>
+            {nav.map(([href, titleKey]) => {
               const active =
                 href === "/"
                   ? routeKey === "" || routeKey === "food"
@@ -481,7 +484,7 @@ function Shell() {
                   className={active ? "active" : ""}
                   onClick={() => go(href)}
                 >
-                  {title}
+                  {tr(titleKey)}
                 </button>
               );
             })}
@@ -490,8 +493,8 @@ function Shell() {
             <button
               key={pulse}
               className={`a-icon ${new URLSearchParams(url.split("?")[1] || "").get("tab") === "saved" ? "active " : ""}${pulse ? "a-favorite-pop" : ""}`}
-              aria-label="Saved items"
-              title="Saved items"
+              aria-label={tr("header.saved")}
+              title={tr("header.saved")}
               onClick={() => {
                 void requireLogin().then((ok) => {
                   if (ok)
@@ -512,8 +515,8 @@ function Shell() {
             </button>
             <button
               className={`a-icon${routeKey === "messages" ? " active" : ""}`}
-              aria-label={`Messages${unreadChat ? ", unread messages" : ""}`}
-              title="Messages"
+              aria-label={tr(unreadChat ? "header.messagesUnread" : "header.messages")}
+              title={tr("header.messages")}
               onClick={() => go("/messages")}
             >
               <MessageCircle size={21} />
@@ -523,8 +526,8 @@ function Shell() {
             </button>
             <button
               className={`a-icon${routeKey === "notifications" ? " active" : ""}`}
-              aria-label="Notifications"
-              title="Notifications"
+              aria-label={tr("header.notifications")}
+              title={tr("header.notifications")}
               onClick={() => go("/notifications")}
             >
               <Bell size={21} />
@@ -532,16 +535,16 @@ function Shell() {
             </button>
             <button
               className={`a-icon${routeKey === "portal" ? " active" : ""}`}
-              aria-label="Business workspace"
-              title="Business workspace"
+              aria-label={tr("header.business")}
+              title={tr("header.business")}
               onClick={() => go("/portal")}
             >
               <Store size={21} />
             </button>
             <button
               className={`a-icon${routeKey === "account" ? " active" : ""}`}
-              aria-label="Account"
-              title="Account"
+              aria-label={tr("header.account")}
+              title={tr("header.account")}
               onClick={() => go("/account")}
             >
               <User size={21} />
@@ -549,15 +552,16 @@ function Shell() {
             {["admin", "super_admin"].includes(user?.role || "") && (
               <button
                 className={`a-icon${routeKey === "admin" ? " active" : ""}`}
-                aria-label="Administration"
-                title="Administration"
+                aria-label={tr("header.admin")}
+                title={tr("header.admin")}
                 onClick={() => go("/admin")}
               >
-                <ShieldCheck />
+                <ShieldCheck aria-hidden="true" />
               </button>
             )}
           </div>
         </header>
+        <OfflineBanner />
         <main key={privateRoute ? user?.uid : "public"}>
           <Suspense fallback={<Busy text="Opening your workspace..." />}>
             {page}
@@ -576,7 +580,8 @@ function Shell() {
           <footer className="a-site-footer">
             <span>Aura Liberia</span>
             <LegalLinks />
-            <button onClick={() => go("/portal")}>For businesses</button>
+            <button onClick={() => go("/portal")}>{tr("footer.business")}</button>
+            <LanguageSwitch />
           </footer>
         )}
         <PwaInstallPrompt />

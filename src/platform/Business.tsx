@@ -36,6 +36,7 @@ import {
 import { MediaEditor, DateTimeField } from "./EditorFields";
 import { LocationDialog } from "./Location";
 import { OrderDetail } from "./Commerce";
+import { ScheduledNote } from "./CustomerPolish";
 import { TablesEditor } from "./Tables";
 import { businessShareUrl } from "./share";
 import { DeliveryFeesEditor } from "./Pricing";
@@ -882,6 +883,8 @@ export function MerchantOrder({
               minute: "2-digit",
             })}
           </small>
+          {/* Orders for later: the kitchen sees when to have it ready. */}
+          <ScheduledNote at={o.scheduledFor} />
         </div>
         <span className="a-status">{label(grocery ? stage : o.status)}</span>
       </div>

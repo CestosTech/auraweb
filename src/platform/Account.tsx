@@ -11,9 +11,12 @@ import { disablePush } from "./Notifications";
 import { auraShareUrl } from "./share";
 import { Row } from "./model";
 import { DeleteAccountDialog } from "./DeleteAccount";
+import { LanguageSwitch } from "./CustomerPolish";
+import { useT } from "./i18n";
 export function Account() {
   const { user, logout } = useAuth(),
     { requireLogin, toast, confirm, theme, setTheme } = usePlatform(),
+    tr = useT(),
     delivery = useRemote(user ? "/v1/me/delivery" : null),
     preferences = useRemote(user ? "/v1/me/food-preferences" : null),
     productPreferences = useRemote(user ? "/v1/me/preferences" : null),
@@ -191,6 +194,11 @@ export function Account() {
           ]}
           onChange={(v) => setTheme(v as "light" | "dark")}
         />
+      </section>
+      <section className="a-section a-card" aria-labelledby="account-language">
+        <h3 id="account-language">{tr("lang.label")}</h3>
+        <p>{tr("lang.intro")}</p>
+        <LanguageSwitch />
       </section>
       <div className="a-stack a-section">
         <Button secondary onClick={() => go("/messages")}>

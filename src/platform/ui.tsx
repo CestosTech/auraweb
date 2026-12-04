@@ -8,6 +8,7 @@ import {
   Search,
 } from "lucide-react";
 import { Row } from "./model";
+import { useT } from "./i18n";
 const dialogStack: symbol[] = [];
 let bodyOverflow = "";
 export const Button = ({
@@ -41,7 +42,8 @@ export function Dialog({
   const ref = useRef<HTMLDivElement>(null),
     closeRef = useRef(onClose),
     token = useRef(Symbol()),
-    id = useId();
+    id = useId(),
+    tr = useT();
   closeRef.current = onClose;
   useEffect(() => {
     const prior = document.activeElement as HTMLElement;
@@ -106,7 +108,7 @@ export function Dialog({
           <button
             className="a-icon"
             onClick={onClose}
-            aria-label="Close dialog"
+            aria-label={tr("dialog.close")}
           >
             <X size={22} />
           </button>
@@ -115,7 +117,7 @@ export function Dialog({
         <footer>
           <Button secondary onClick={onClose}>
             <X size={17} />
-            Close
+            {tr("dialog.closeButton")}
           </Button>
         </footer>
       </div>
