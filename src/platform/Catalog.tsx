@@ -86,7 +86,10 @@ export function Catalog({ kind }: { kind: Kind }) {
     [cursor, setCursor] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null),
-    [query, setQuery] = useState(""),
+    // "?q=" opens the page with a search already typed (Not found page, search engines).
+    [query, setQuery] = useState(() =>
+      (new URLSearchParams(location.search).get("q") || "").slice(0, 120),
+    ),
     [merchant, setMerchant] = useState(
       new URLSearchParams(location.search).get(kind === "food" ? "kitchen" : "business") || "",
     ),

@@ -9,6 +9,14 @@ Disallow: /driver
 Disallow: /account
 Disallow: /work-profile
 Disallow: /live-payments
+Disallow: /payments
+Disallow: /earnings
+Disallow: /join
+Disallow: /dine/
+Disallow: /*?q=
+Disallow: /*&q=
+Disallow: /*?tab=
 Disallow: /api/
 
+# Built on request from the live catalogue (api/sitemap.ts).
 Sitemap: https://auraliberia.com/sitemap.xml

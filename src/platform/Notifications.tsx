@@ -6,12 +6,8 @@ import { usePlatform, go } from "./context";
 import { Busy, Button, Empty, Notice } from "./ui";
 import { Row } from "./model";
 import { app, auth } from "../firebase/config";
-import {
-  getMessaging,
-  getToken,
-  deleteToken,
-  isSupported,
-} from "firebase/messaging";
+// Firebase Messaging is loaded only when push is turned on or off.
+const messaging = () => import("firebase/messaging");
 async function showWelcomeNotification(registration: ServiceWorkerRegistration) {
   const title = "Welcome to Aura";
   const options: NotificationOptions = {
@@ -36,6 +32,7 @@ async function showWelcomeNotification(registration: ServiceWorkerRegistration) 
   }
 }
 export async function enablePush() {
+  const { getMessaging, getToken, isSupported } = await messaging();
   if (!(await isSupported()) || !("serviceWorker" in navigator))
     throw new Error(
       "Push notifications are not available in this browser. In-app updates still work.",
@@ -96,6 +93,7 @@ export async function disablePush() {
   localStorage.removeItem("aura_web_push_token");
   if (token)
     try {
+      const { deleteToken, getMessaging, isSupported } = await messaging();
       if (await isSupported()) await deleteToken(getMessaging(app));
     } catch {
       /* Signing out still clears this tab's identity when push configuration is unavailable. */

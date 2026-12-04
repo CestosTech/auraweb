@@ -1080,10 +1080,13 @@ it("closed kitchens remain browsable but their QR ordering controls are disabled
 it("the deployed Vite host has a direct-link fallback for scanned QR routes", async () => {
   const { readFileSync } = await import("node:fs");
   const config = JSON.parse(readFileSync("vercel.json", "utf8"));
-  expect(config.rewrites).toContainEqual({
-    source: "/(.*)",
-    destination: "/index.html",
-  });
+  // Unknown paths now get a real 404, so /dine/... must be listed among the
+  // app routes that are served the app directly.
+  const appRule = config.rewrites.find(
+    (r: { source: string; destination: string }) =>
+      r.destination === "/index.html" && r.source.endsWith("/:rest*"),
+  );
+  expect(appRule.source).toMatch(/^\/:route\((?:[^)]*\|)?dine(?:\|[^)]*)?\)\/:rest\*$/);
 });
 
 it("table QR URL stays visible and copyable when the public API is unavailable", async () => {

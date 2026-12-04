@@ -1,6 +1,4 @@
-import { Dining } from "./Dining";
 import React, { useEffect, useRef, useState, Suspense, lazy } from "react";
-import { APIProvider } from "@vis.gl/react-google-maps";
 import {
   Heart,
   MessageCircle,
@@ -23,13 +21,10 @@ import { Catalog } from "./Catalog";
 const AdminConsole = lazy(() =>
   import("./AdminConsole").then((m) => ({ default: m.AdminConsole })),
 );
-import { BusinessCenter, JoinTeam } from "./Business";
 import { OrdersPage, ActiveOrders, merchantId } from "./Commerce";
-import { Inbox } from "./Messages";
-import { NotificationPage, setPushAccount, disablePush } from "./Notifications";
+import { NotificationPage, setPushAccount } from "./Notifications";
 import { Button, Dialog, Busy } from "./ui";
 import { useRemote, friendly } from "./hooks";
-import { mapsKey } from "./Location";
 const LiveMarket = lazy(() =>
   import("./LiveMarket").then((m) => ({ default: m.LiveMarket })),
 );
@@ -43,12 +38,32 @@ const Rides = lazy(() => import("./Rides").then((m) => ({ default: m.Rides })));
 const Driver = lazy(() =>
   import("./Rides").then((m) => ({ default: m.Driver })),
 );
-import { Social } from "./Social";
-import { Account } from "./Account";
-import { ServicesMarket } from "./Services";
-import { LegalPage, LegalLinks } from "./Legal";
+// Pages that a first-time visitor on the home page does not need are loaded
+// on demand, so the first download stays small.
+const Dining = lazy(() => import("./Dining").then((m) => ({ default: m.Dining })));
+const BusinessCenter = lazy(() =>
+  import("./Business").then((m) => ({ default: m.BusinessCenter })),
+);
+const JoinTeam = lazy(() =>
+  import("./Business").then((m) => ({ default: m.JoinTeam })),
+);
+const Inbox = lazy(() => import("./Messages").then((m) => ({ default: m.Inbox })));
+const Social = lazy(() => import("./Social").then((m) => ({ default: m.Social })));
+const Account = lazy(() => import("./Account").then((m) => ({ default: m.Account })));
+const ServicesMarket = lazy(() =>
+  import("./Services").then((m) => ({ default: m.ServicesMarket })),
+);
+const LegalPage = lazy(() =>
+  import("./Legal").then((m) => ({ default: m.LegalPage })),
+);
+import { LegalLinks } from "./LegalLinks";
+import { NotFound } from "./NotFound";
+import { ConsentBanner } from "./ConsentBanner";
+import { openConsentSettings, useConsentBannerOpen } from "./consent";
+import { isKnownPath, normalizePath } from "./routes";
 import { useSeo } from "./seo";
 import "./platform.css";
+import "./web-scale.css";
 import { LanguageSwitch, OfflineBanner } from "./CustomerPolish";
 import { Key, useT } from "./i18n";
 const nav: [string, Key][] = [
@@ -61,14 +76,10 @@ const nav: [string, Key][] = [
   ["/motors", "nav.motors"],
   ["/services", "nav.services"],
 ];
+// Google Maps is no longer wrapped around the whole app: each map, place
+// picker and directions dialog loads it on demand (see Location.tsx).
 export default function WebPlatform() {
-  return mapsKey ? (
-    <APIProvider apiKey={mapsKey}>
-      <Shell />
-    </APIProvider>
-  ) : (
-    <Shell />
-  );
+  return <Shell />;
 }
 function Shell() {
   const { user, logout, syncCurrentUser } = useAuth(),
@@ -240,7 +251,7 @@ function Shell() {
     }
   };
   const navRef = useRef<HTMLElement>(null);
-  const rawPath = url.split("?")[0],
+  const rawPath = normalizePath(url.split("?")[0]),
     path =
       rawPath === "/real-estate"
         ? "/homes"
@@ -258,7 +269,8 @@ function Shell() {
       "live-payments",
       "account",
       "work-profile",
-    ].includes(parts[0]);
+    ].includes(parts[0]),
+    unknownRoute = !isKnownPath(path);
   const routeSeoMap: Record<string, { title?: string; description: string }> = {
     "": {
       description:
@@ -347,7 +359,7 @@ function Shell() {
       routeKey,
     );
   useSeo(
-    hasDetailChild
+    hasDetailChild || unknownRoute
       ? null
       : {
           title: privateRoute ? "Account" : routeMeta?.title,
@@ -378,7 +390,8 @@ function Shell() {
       0,
     );
   let page: React.ReactNode;
-  if (privateRoute && !user)
+  if (unknownRoute) page = <NotFound />;
+  else if (privateRoute && !user)
     page = (
       <section className="a-page">
         <h1>Your Aura account</h1>
@@ -581,10 +594,14 @@ function Shell() {
             <span>Aura Liberia</span>
             <LegalLinks />
             <button onClick={() => go("/portal")}>{tr("footer.business")}</button>
+            <button type="button" onClick={openConsentSettings}>
+              {tr("footer.cookies")}
+            </button>
             <LanguageSwitch />
           </footer>
         )}
         <PwaInstallPrompt />
+        <ConsentBanner />
       </div>
       <LoginModal
         isOpen={login}
@@ -626,6 +643,7 @@ function Shell() {
 function PwaInstallPrompt() {
   const [promptEvent, setPromptEvent] = useState<any>(null);
   const [iosHint, setIosHint] = useState(false);
+  const consentOpen = useConsentBannerOpen();
   const [dismissed, setDismissed] = useState(() => {
     try {
       return localStorage.getItem("aura_pwa_prompt_dismissed") === "1";
@@ -658,7 +676,8 @@ function PwaInstallPrompt() {
       window.removeEventListener("appinstalled", onInstalled);
     };
   }, [dismissed]);
-  if (dismissed || (!promptEvent && !iosHint)) return null;
+  // Wait until the cookie banner is answered so the two never overlap.
+  if (consentOpen || dismissed || (!promptEvent && !iosHint)) return null;
   const close = () => {
     setDismissed(true);
     setPromptEvent(null);

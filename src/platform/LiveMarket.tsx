@@ -85,7 +85,7 @@ export function LiveMarket({ id }: { id?: string }) {
               <Photo src={s.thumbnail} alt={s.title} />
               <div className="a-product-body">
                 <span className="a-status">
-                  {s.status === "live" ? "LIVE" : "Replay"}
+                  {s.status === "live" ? "LIVE" : s.replayReady ? "Replay" : "Ended · see items"}
                 </span>
                 <h3>{s.title}</h3>
                 <p>{s.merchantName}</p>
@@ -98,7 +98,7 @@ export function LiveMarket({ id }: { id?: string }) {
         </div>
       ) : (
         <Empty title="The next live find is coming">
-          <p>Live broadcasts and available replays will appear here.</p>
+          <p>Live broadcasts and past lives will appear here.</p>
           <Button
             secondary
             style={{ marginTop: 8 }}
@@ -426,7 +426,7 @@ function LiveRoom({ id }: { id: string }) {
       if (
         !(await confirm(
           "End your live?",
-          "This ends the broadcast for everyone. The replay stays available for 12 hours when recording is configured.",
+          "This ends the broadcast for everyone. The live stays on Live Market for 30 days, with a replay when recording is configured.",
           "End live",
         ))
       )

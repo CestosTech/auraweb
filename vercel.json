@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap"
+    },
+    {
       "source": "/events/:id",
       "destination": "/api/share-meta?route=events&id=:id"
     },
@@ -14,55 +18,23 @@
     },
     {
       "source": "/",
-      "has": [
-        {
-          "type": "query",
-          "key": "item"
-        }
-      ],
-      "destination": "/api/share-meta?route=food"
+      "destination": "/api/share-meta?route=home"
     },
     {
-      "source": "/:route(groceries|homes|motors|lifestyle|services|real-estate|supermarket)",
-      "has": [
-        {
-          "type": "query",
-          "key": "item"
-        }
-      ],
+      "source": "/:route(food|groceries|supermarket|homes|real-estate|motors|lifestyle|services|events|community|live|rides|terms|terms-and-conditions|privacy|privacy-policy)",
       "destination": "/api/share-meta?route=:route"
     },
     {
-      "source": "/terms",
+      "source": "/:route(food|groceries|supermarket|homes|real-estate|motors|lifestyle|services|events|community|live|rides|dine|terms|terms-and-conditions|privacy|privacy-policy|join|payments|earnings|orders|messages|notifications|portal|admin|driver|live-payments|account|work-profile|index.html)",
       "destination": "/index.html"
     },
     {
-      "source": "/privacy",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/terms-and-conditions",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/privacy-policy",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/events/:path*",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/community/:path*",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/dine/:path*",
+      "source": "/:route(food|groceries|supermarket|homes|real-estate|motors|lifestyle|services|events|community|live|rides|dine|terms|terms-and-conditions|privacy|privacy-policy|join|payments|earnings|orders|messages|notifications|portal|admin|driver|live-payments|account|work-profile|index.html)/:rest*",
       "destination": "/index.html"
     },
     {
       "source": "/(.*)",
-      "destination": "/index.html"
+      "destination": "/api/share-meta?route=notfound"
     }
   ],
   "headers": [
