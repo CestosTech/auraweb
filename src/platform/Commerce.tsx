@@ -27,6 +27,8 @@ import {
 import { LocationDialog, SmallMap } from "./Location";
 import { RoomPlan } from "./Tables";
 import "./fares.css";
+import "./order-extras.css";
+import { PromoField, RateOrderDialog, TipPicker } from "./OrderExtras";
 export const merchantId = (l: Line) =>
   l.kind === "food"
     ? l.item.restaurantId
@@ -317,7 +319,11 @@ export function Checkout({
     [quoting, setQuoting] = useState(true),
     [quoteAttempt, setQuoteAttempt] = useState(0),
     [busy, setBusy] = useState(false),
-    [uncertain, setUncertain] = useState(false);
+    [uncertain, setUncertain] = useState(false),
+    // Tips are for delivery riders; promo codes are checked by the server.
+    [tipMinor, setTipMinor] = useState(0),
+    [promoCode, setPromoCode] = useState<string | null>(null),
+    [promoError, setPromoError] = useState<string | null>(null);
   const pending = useRef<{ key: string; body: Row } | null>(null),
     edited = useRef(false);
   useEffect(() => {
@@ -343,7 +349,8 @@ export function Checkout({
     })),
     diningMode: mode,
     paymentMethod: payment,
-    tipMinor: 0,
+    tipMinor: mode === "delivery" && !liveId ? tipMinor : 0,
+    ...(promoCode && !liveId ? { promoCode } : {}),
     ...(mode === "dine-in" && table ? { diningTableId: table } : {}),
     // The delivery fee depends on the neighbourhood of the pin.
     ...(mode === "delivery" && details.coords
@@ -369,6 +376,12 @@ export function Checkout({
           setError(null);
         }
       } catch (e: any) {
+        // A refused code is dropped with its reason; the total reloads without it.
+        if (alive && promoCode && String(e?.code ?? "").startsWith("PROMO_")) {
+          setPromoError(friendly(e));
+          setPromoCode(null);
+          return;
+        }
         if (alive) {
           setQuoteCode(e?.code ?? null);
           setError(
@@ -473,6 +486,10 @@ export function Checkout({
                   ]
                 : []),
               ["Tax", quote.tax],
+              ...(Number(quote.discount) > 0
+                ? [[quote.promo?.code ? `Promo ${quote.promo.code}` : "Discount", -Number(quote.discount)]]
+                : []),
+              ...(Number(quote.tip) > 0 ? [["Tip for your rider", quote.tip]] : []),
               ["Total", quote.total],
             ].map(([key, value]) => (
               <div
@@ -481,7 +498,9 @@ export function Checkout({
                 key={key}
               >
                 <span>{key}</span>
-                <strong>{money(Number(value))}</strong>
+                <strong className={Number(value) < 0 ? "a-negative" : undefined}>
+                  {Number(value) < 0 ? `−${money(-Number(value))}` : money(Number(value))}
+                </strong>
               </div>
             ))}
             {mode === "delivery" && estimate?.minMinutes != null && (
@@ -503,6 +522,28 @@ export function Checkout({
           </div>
         ) : null}
       </section>
+      {!liveId && (
+        <section className="a-card a-checkout-extras">
+          {mode === "delivery" && (
+            <>
+              <h3>Tip your rider</h3>
+              <p>Your tip is for the rider who brings your order.</p>
+              <TipPicker value={tipMinor} onChange={(minor) => !busy && !uncertain && setTipMinor(minor)} />
+            </>
+          )}
+          <PromoField
+            applied={promoCode}
+            saving={quote?.promo && !quoting ? money(Number(quote.discount)) : null}
+            error={promoError}
+            onApply={(code) => {
+              if (busy || uncertain) return;
+              setPromoError(null);
+              setPromoCode(code);
+            }}
+            onRemove={() => !busy && !uncertain && setPromoCode(null)}
+          />
+        </section>
+      )}
       <fieldset disabled={busy || uncertain}>
         <Select
           label="How are we serving you?"
@@ -731,7 +772,9 @@ export function OrdersPage() {
     ),
     [stalePrompt, setStalePrompt] = useState<Row | null>(null),
     [staleBusy, setStaleBusy] = useState(false),
-    [staleError, setStaleError] = useState<string | null>(null);
+    [staleError, setStaleError] = useState<string | null>(null),
+    [rating, setRating] = useState<Row | null>(null),
+    [rated, setRated] = useState<Record<string, number>>({});
   useEffect(() => {
     void requireLogin();
   }, []);
@@ -826,25 +869,54 @@ export function OrdersPage() {
       ) : !visibleOrders.length ? (
         <Empty title={`No ${filter} orders`} />
       ) : (
-        visibleOrders.map((o: Row) => (
-          <button
-            className="a-list-card"
-            style={{ width: "100%", textAlign: "left" }}
-            key={o.id}
-            onClick={() => setSelected(o.id)}
-          >
-            <div className="a-row between">
-              <strong>{o.restaurantName}</strong>
-              <span className="a-status">
-                {label(o.fulfillmentStage || o.status)}
-              </span>
+        visibleOrders.map((o: Row) => {
+          const stars = rated[o.id] ?? o.rating?.merchantStars;
+          return (
+            <div className="a-order-item" key={o.id}>
+              <button
+                className="a-list-card"
+                style={{ width: "100%", textAlign: "left" }}
+                onClick={() => setSelected(o.id)}
+              >
+                <div className="a-row between">
+                  <strong>{o.restaurantName}</strong>
+                  <span className="a-status">
+                    {label(o.fulfillmentStage || o.status)}
+                  </span>
+                </div>
+                <p>
+                  {o.items?.length || 0} items · {money(o.total)}
+                </p>
+                <small>{new Date(o.createdAt).toLocaleString()}</small>
+              </button>
+              {stars ? (
+                <div className="a-order-rate">
+                  <span className="a-stars" aria-label={`You rated ${stars} out of 5`}>
+                    {"★".repeat(stars)}{"☆".repeat(5 - stars)}
+                  </span>
+                  <span>You rated this order</span>
+                </div>
+              ) : canRate(o) ? (
+                <div className="a-order-rate">
+                  <Button secondary onClick={() => setRating(o)}>
+                    Rate your order
+                  </Button>
+                </div>
+              ) : null}
             </div>
-            <p>
-              {o.items?.length || 0} items · {money(o.total)}
-            </p>
-            <small>{new Date(o.createdAt).toLocaleString()}</small>
-          </button>
-        ))
+          );
+        })
+      )}
+      {rating && (
+        <RateOrderDialog
+          order={rating as any}
+          onClose={() => setRating(null)}
+          onRated={(stars) => {
+            setRated((r) => ({ ...r, [rating.id]: stars }));
+            setRating(null);
+            toast("Thanks for your rating.");
+          }}
+        />
       )}
       {selected && (
         <OrderDetail id={selected} onClose={() => setSelected(null)} />
@@ -865,6 +937,11 @@ export function OrdersPage() {
       )}
     </section>
   );
+}
+/** Completed orders can be rated for 30 days (the server checks too). */
+export function canRate(order: Row, now = Date.now()) {
+  const done = Date.parse(String(order.updatedAt || order.createdAt || ""));
+  return order.status === "completed" && !order.rating && (!Number.isFinite(done) || now - done < 30 * 86400000);
 }
 /** "Arrives around 1:20 PM · about 25 min", counted from the server's clock. */
 export function orderArrivalText(eta: Row) {

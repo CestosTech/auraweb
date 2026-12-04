@@ -1,0 +1,23 @@
+/* Tip, promo code and order rating. */
+.a-checkout-extras h3 { margin: 0 0 4px; }
+.a-checkout-extras > p { margin: 0 0 6px; color: var(--muted, #5f6b63); font-size: 14px; }
+.a-promo-row { display: flex; gap: 8px; align-items: flex-end; }
+.a-promo-row .a-field { flex: 1; min-width: 0; margin: 0; }
+.a-promo-row .a-button { flex: none; }
+.a-promo-applied {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 14px; border-radius: 14px; background: #e8f5ec; color: #17231c;
+}
+html[data-theme="dark"] .a-promo-applied { background: rgba(4, 135, 71, .22); color: inherit; }
+.a-link { background: none; border: 0; padding: 4px; color: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.a-field-error { color: #b3261e; margin: 6px 0 0; font-size: 14px; }
+.a-negative { color: #048747; }
+.a-rate-stars { display: grid; justify-items: center; gap: 2px; margin: 14px 0; text-align: center; }
+.a-rate-stars [role="radiogroup"] { display: flex; gap: 2px; }
+.a-rate-stars button { background: none; border: 0; padding: 4px; color: #b9c2bc; cursor: pointer; line-height: 0; }
+.a-rate-stars button.on { color: #f4b400; }
+.a-rate-stars small { color: var(--muted, #5f6b63); }
+.a-order-item { margin-bottom: 12px; }
+.a-order-item .a-list-card { margin-bottom: 0; }
+.a-order-rate { display: flex; align-items: center; gap: 8px; padding: 8px 4px 0; font-size: 14px; }
+.a-order-rate .a-stars { color: #f4b400; letter-spacing: 1px; }
