@@ -1,0 +1,55 @@
+/* Tip, promo code and order rating. */
+.a-checkout-extras h3 { margin: 0 0 4px; }
+.a-checkout-extras > p { margin: 0 0 6px; color: var(--muted, #5f6b63); font-size: 14px; }
+.a-promo-row { display: flex; gap: 8px; align-items: flex-end; }
+.a-promo-row .a-field { flex: 1; min-width: 0; margin: 0; }
+.a-promo-row .a-button { flex: none; }
+.a-promo-applied {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 14px; border-radius: 14px; background: #e8f5ec; color: #17231c;
+}
+html[data-theme="dark"] .a-promo-applied { background: rgba(4, 135, 71, .22); color: inherit; }
+.a-link { background: none; border: 0; padding: 4px; color: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.a-field-error { color: #b3261e; margin: 6px 0 0; font-size: 14px; }
+.a-negative { color: #048747; }
+.a-rate-stars { display: grid; justify-items: center; gap: 2px; margin: 14px 0; text-align: center; }
+.a-rate-stars [role="radiogroup"] { display: flex; gap: 2px; }
+.a-rate-stars button { background: none; border: 0; padding: 4px; color: #b9c2bc; cursor: pointer; line-height: 0; }
+.a-rate-stars button.on { color: #f4b400; }
+.a-rate-stars small { color: var(--muted, #5f6b63); }
+.a-order-item { margin-bottom: 12px; }
+.a-order-item .a-list-card { margin-bottom: 0; }
+.a-order-rate { display: flex; align-items: center; gap: 8px; padding: 8px 4px 0; font-size: 14px; }
+.a-order-rate .a-stars { color: #f4b400; letter-spacing: 1px; }
+.a-money-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin: 12px 0; }
+.a-money-figures small { display: block; color: var(--muted, #5f6b63); }
+.a-money-figures strong { font-size: 18px; }
+.a-money-line { padding: 10px 0; border-bottom: 1px solid rgba(0, 0, 0, .08); gap: 12px; }
+html[data-theme="dark"] .a-money-line { border-bottom-color: rgba(255, 255, 255, .12); }
+.a-money-line span { min-width: 0; overflow-wrap: anywhere; }
+.a-money-line small { display: block; color: var(--muted, #5f6b63); }
+.a-money-rate { gap: 8px; align-items: flex-end; }
+.a-money-rate .a-field { flex: 1; margin: 0; }
+.a-admin-money .a-card { margin-bottom: 16px; }
+/* Trust and safety: codes, help requests, SOS, driver documents. */
+.a-safety-code { display: grid; gap: 2px; margin: 12px 0; text-align: center; }
+.a-safety-code small { color: var(--muted, #5f6b63); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.a-safety-code strong { font-size: 34px; letter-spacing: .3em; font-variant-numeric: tabular-nums; }
+.a-safety-code p { margin: 0; }
+.a-ride-safety { display: grid; gap: 10px; margin: 12px 0; }
+.a-sos-sent { display: grid; gap: 6px; border: 2px solid #b3261e; }
+.a-sos-sent p { margin: 0; }
+.a-help-card { display: grid; gap: 6px; margin-bottom: 12px; }
+.a-help-card p { margin: 0; }
+.a-help-history { list-style: none; margin: 4px 0; padding: 0 0 0 12px; border-left: 2px solid rgba(0, 0, 0, .1); display: grid; gap: 8px; }
+html[data-theme="dark"] .a-help-history { border-left-color: rgba(255, 255, 255, .15); }
+.a-help-history small { color: var(--muted, #5f6b63); }
+.a-help-step { display: grid; gap: 8px; margin-top: 6px; }
+.a-safety-alert { display: grid; gap: 6px; margin-bottom: 12px; }
+.a-driver-docs { margin-top: 20px; }
+.a-driver-doc { display: grid; gap: 6px; padding: 10px 0; border-bottom: 1px solid rgba(0, 0, 0, .08); }
+html[data-theme="dark"] .a-driver-doc { border-bottom-color: rgba(255, 255, 255, .12); }
+.a-ready { color: #048747; font-weight: 600; }
+.a-item-stars { border-top: 1px solid rgba(0, 0, 0, .08); margin-top: 8px; }
+.a-item-stars .a-rate-stars button svg { width: 22px; height: 22px; }
+.a-rate-driver .a-rate-stars button { font-size: 30px; line-height: 1; }

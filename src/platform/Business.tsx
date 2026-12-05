@@ -16,6 +16,9 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { command } from "../utils/commandApi";
+import { MerchantMoney, MomoPaymentCheck, momoToCheck } from "./Money";
+import { MerchantHelp } from "./Safety";
+import { AvailabilityControl, PrintTicketButton, SalesReport } from "./MerchantTools";
 import { usePlatform, go } from "./context";
 import { useAuth } from "../context/AuthContext";
 import { useRemote, friendly } from "./hooks";
@@ -33,6 +36,7 @@ import {
 import { MediaEditor, DateTimeField } from "./EditorFields";
 import { LocationDialog } from "./Location";
 import { OrderDetail } from "./Commerce";
+import { ScheduledNote } from "./CustomerPolish";
 import { TablesEditor } from "./Tables";
 import { businessShareUrl } from "./share";
 import { DeliveryFeesEditor } from "./Pricing";
@@ -335,6 +339,9 @@ function CommerceWorkspace({
     [profile, setProfile] = useState(false),
     [tables, setTables] = useState(false),
     [fees, setFees] = useState(false),
+    [moneyOpen, setMoney] = useState(false),
+    [helpOpen, setHelpOpen] = useState(false),
+    [reportOpen, setReportOpen] = useState(false),
     [item, setItem] = useState<Row | null>(null),
     [promotion, setPromotion] = useState<Row | null>(null),
     [rider, setRider] = useState(false),
@@ -420,7 +427,7 @@ function CommerceWorkspace({
               disabled={busy}
               onClick={toggleOpen}
             >
-              {data.restaurant?.isOpen ? "Pause orders" : "Open for orders"}
+              {data.restaurant?.isOpen ? "Set as closed" : "Open for orders"}
             </Button>
           )}
           {data?.restaurant?.published === true && <BusinessShareButton kind={association.kind} id={id} />}
@@ -450,6 +457,17 @@ function CommerceWorkspace({
             <Truck size={17} />
             Delivery fees by neighbourhood
           </Button>
+          <Button secondary disabled={!data || data.profileRequired} onClick={() => setMoney(true)}>
+            Money
+          </Button>
+          <Button secondary disabled={!data || data.profileRequired} onClick={() => setHelpOpen(true)}>
+            Help requests
+          </Button>
+          {data?.canManage && !data.profileRequired && (
+            <Button secondary onClick={() => setReportOpen(true)}>
+              Sales report
+            </Button>
+          )}
           <Button secondary onClick={dash.reload}>
             <RefreshCw size={17} />
             Refresh
@@ -488,6 +506,9 @@ function CommerceWorkspace({
                   </Button>
                 )}
               </div>
+            )}
+            {data.canManage && !data.profileRequired && data.restaurant?.isOpen !== false && (
+              <AvailabilityControl merchantId={id} merchant={data.restaurant} onChanged={dash.reload} />
             )}
             <div className="a-tabs">
               {["orders", "menu", "riders", "team"].map((v) => (
@@ -696,6 +717,9 @@ function CommerceWorkspace({
           }}
         />
       )}
+      {moneyOpen && <MerchantMoney merchantId={id} onClose={() => setMoney(false)} />}
+      {helpOpen && <MerchantHelp merchantId={id} onClose={() => setHelpOpen(false)} />}
+      {reportOpen && <SalesReport merchantId={id} onClose={() => setReportOpen(false)} />}
       {fees && data && (
         <DeliveryFeesEditor
           merchantId={id}
@@ -769,7 +793,7 @@ function CommerceWorkspace({
       {invite && (
         <TeamInvite merchantId={id} onClose={() => setInvite(false)} />
       )}
-      {order && <OrderDetail id={order} onClose={() => setOrder(null)} />}
+      {order && <OrderDetail id={order} onClose={() => setOrder(null)} printable />}
     </section>
   );
 }
@@ -792,7 +816,8 @@ export function MerchantOrder({
     [assign, setAssign] = useState(false),
     [driver, setDriver] = useState(""),
     [reject, setReject] = useState(false),
-    [reason, setReason] = useState("");
+    [reason, setReason] = useState(""),
+    [payment, setPayment] = useState(false);
   const grocery = o.orderType === "supermarket" || o.orderType === "lifestyle";
   const stage = o.fulfillmentStage || "awaiting_confirmation";
   const next = grocery
@@ -858,9 +883,26 @@ export function MerchantOrder({
               minute: "2-digit",
             })}
           </small>
+          {/* Orders for later: the kitchen sees when to have it ready. */}
+          <ScheduledNote at={o.scheduledFor} />
         </div>
         <span className="a-status">{label(grocery ? stage : o.status)}</span>
       </div>
+      {momoToCheck(o) && (
+        <Button secondary onClick={() => setPayment(true)}>
+          {o.paymentStatus === "receipt_uploaded" ? "Review MoMo receipt" : "Check MoMo payment"}
+        </Button>
+      )}
+      {payment && (
+        <MomoPaymentCheck
+          order={o}
+          onClose={() => setPayment(false)}
+          onDone={() => {
+            setPayment(false);
+            onUpdated();
+          }}
+        />
+      )}
       {o.diningTable && (
         <p>
           {o.diningTable.area} · {o.diningTable.name}
@@ -911,6 +953,7 @@ export function MerchantOrder({
           </p>
         )}
       <div className="a-order-actions">
+        <PrintTicketButton orderId={o.id} />
         {next.map((v: string) => (
           <Button key={v} disabled={busy} onClick={() => update(v)}>
             {v === "preparing" && !grocery

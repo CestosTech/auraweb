@@ -1,0 +1,17 @@
+/* Business availability, sales report and courier navigation links. */
+.a-availability { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.a-availability.paused { border-left: 4px solid #b3261e; }
+.a-availability.busy { border-left: 4px solid #d98b00; }
+.a-availability .a-eyebrow { margin: 0 0 2px; }
+.a-availability-picks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px; }
+.a-availability-note { margin: 8px 0; padding: 8px 12px; border-radius: 12px; background: #fff4dc; color: #5c3b00; font-weight: 600; font-size: 14px; }
+html[data-theme="dark"] .a-availability-note { background: rgba(217, 139, 0, .2); color: inherit; }
+.a-report-bars { display: grid; gap: 6px; margin: 8px 0 16px; }
+.a-report-bar { display: grid; grid-template-columns: 56px 1fr auto; align-items: center; gap: 10px; font-size: 14px; }
+.a-report-bar > div { height: 12px; border-radius: 6px; background: rgba(0, 0, 0, .06); overflow: hidden; }
+html[data-theme="dark"] .a-report-bar > div { background: rgba(255, 255, 255, .1); }
+.a-report-bar i { display: block; height: 100%; min-width: 2px; border-radius: 6px; background: #048747; }
+.a-report-bar strong { font-weight: 600; white-space: nowrap; }
+.a-nav-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.a-nav-links small { flex-basis: 100%; color: var(--muted, #5f6b63); }
+.a-nav-links .a-button { text-decoration: none; }

@@ -29,6 +29,10 @@ import {
   formatDuration,
 } from "./Location";
 import { KekehIcon } from "../components/KekehIcon";
+import { RateDriver, RideSafety } from "./Safety";
+import { NavLinks } from "./MerchantTools";
+import { SchedulePicker, scheduleWhen } from "./CustomerPolish";
+import { statusText, useLang, useT } from "./i18n";
 import "./fares.css";
 
 type VehicleOption = {
@@ -128,6 +132,11 @@ function rideStatusHeadline(status?: string, driverName?: string): {
   subtitle: string;
 } {
   switch (status) {
+    case "scheduled":
+      return {
+        title: "Trip scheduled",
+        subtitle: "We start finding a driver 10 minutes before pickup",
+      };
     case "requested":
     case "searching":
       return {
@@ -184,9 +193,28 @@ function VehicleIcon({ id, size = 22 }: { id: string; size?: number }) {
   return <Car size={size} />;
 }
 
+const RATED_KEY = "aura-rated-rides";
+function ratedRideIds(): string[] {
+  try {
+    const ids = JSON.parse(localStorage.getItem(RATED_KEY) || "[]");
+    return Array.isArray(ids) ? ids : [];
+  } catch {
+    return [];
+  }
+}
+function rememberRated(id: string) {
+  try {
+    localStorage.setItem(RATED_KEY, JSON.stringify([...ratedRideIds(), id].slice(-30)));
+  } catch {
+    /* private mode: the prompt just shows again */
+  }
+}
+
 export function Rides() {
   const { user } = useAuth();
-  const { requireLogin } = usePlatform(),
+  const { requireLogin, confirm, toast } = usePlatform(),
+    tr = useT(),
+    lang = useLang(),
     mine = useRemote("/v1/rides", undefined, 3000),
     savedPlaces = useRemote(user ? "/v1/places/saved" : null),
     [pickup, setPickup] = useState<Row | null>(null),
@@ -208,7 +236,11 @@ export function Rides() {
     [locatingPickup, setLocatingPickup] = useState(false),
     [error, setError] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
-    [now, setNow] = useState(Date.now());
+    [now, setNow] = useState(Date.now()),
+    [ratedRides, setRatedRides] = useState<string[]>(ratedRideIds),
+    // A trip booked ahead: 20 minutes to 7 days from now.
+    [scheduledFor, setScheduledFor] = useState<number | null>(null),
+    [cancelling, setCancelling] = useState<string | null>(null);
   const key = useRef(crypto.randomUUID());
   const autoLocated = useRef(false);
 
@@ -239,7 +271,35 @@ export function Rides() {
 
   const ride = mine.data?.active,
     active =
-      ride && !["completed", "cancelled", "expired"].includes(ride.status);
+      ride && !["completed", "cancelled", "expired", "scheduled"].includes(ride.status);
+  // Scheduled trips wait in a list until matching starts; they are not the active ride.
+  const upcoming = ((mine.data?.rides || []) as Row[])
+    .filter((r) => r.status === "scheduled")
+    .sort((a, b) => Number(a.scheduledFor) - Number(b.scheduledFor));
+  const cancelUpcoming = async (trip: Row) => {
+    if (!(await confirm(tr("rides.cancelAsk"), tr("rides.cancelBody"), tr("rides.cancelTrip")))) return;
+    setCancelling(trip.id);
+    setError(null);
+    try {
+      await command(`/v1/rides/${trip.id}/action`, { action: "cancel", expectedVersion: trip.version });
+      toast(tr("rides.cancelled"));
+      mine.reload();
+    } catch (e) {
+      setError(friendly(e));
+    } finally {
+      setCancelling(null);
+    }
+  };
+  // The latest trip, once completed with a driver, can be rated for 30 days.
+  const latest = ((mine.data?.rides || []) as Row[])[0],
+    toRate =
+      !active &&
+      latest?.status === "completed" &&
+      latest.driverId &&
+      !ratedRides.includes(latest.id) &&
+      Date.now() - Number(latest.updatedAt || 0) < 30 * 86400000
+        ? latest
+        : null;
 
   // Auto-detect user's current location as initial Pickup (Bolt / Uber style)
   const detectPickupGps = () => {
@@ -443,13 +503,21 @@ export function Rides() {
           vehicleType: vehicle,
           requestType,
           ...(requestType === "delivery" ? { parcelType, parcelSize } : {}),
+          ...(scheduledFor ? { scheduledFor } : {}),
         },
         key.current,
       );
       mine.reload();
       key.current = crypto.randomUUID();
+      if (scheduledFor) {
+        toast(tr("rides.scheduledToast"));
+        setScheduledFor(null);
+        setQuote(null);
+        setQuoteNonce((n) => n + 1);
+      }
     } catch (e: any) {
-      if (QUOTE_CHANGED.has(e?.code)) {
+      if (e?.code === "INVALID_SCHEDULE") setError(tr("when.invalidRide"));
+      else if (QUOTE_CHANGED.has(e?.code)) {
         key.current = crypto.randomUUID();
         setQuote(null);
         setQuoteNonce((n) => n + 1);
@@ -505,7 +573,7 @@ export function Rides() {
                 {active ? (
                   <span className="a-rides-hud-pill live">
                     <i aria-hidden="true" />
-                    {label(ride.status)}
+                    {statusText(lang, ride.status)}
                   </span>
                 ) : previewLoading ? (
                   <span className="a-rides-hud-pill">
@@ -546,6 +614,31 @@ export function Rides() {
           <div className="a-rides-sheet">
             <div className="a-rides-grab" aria-hidden="true" />
             <Notice error={error || mine.error} retry={mine.reload} />
+            {upcoming.length > 0 && (
+              <section className="a-upcoming" aria-labelledby="upcoming-trips">
+                <h2 id="upcoming-trips">{tr("rides.upcoming")}</h2>
+                <ul>
+                  {upcoming.map((trip) => (
+                    <li key={trip.id}>
+                      <span>
+                        <strong>
+                          {scheduleWhen(Number(trip.scheduledFor), lang)} · {statusText(lang, trip.status)}
+                        </strong>
+                        {trip.pickupAddress} → {trip.destinationAddress}
+                      </span>
+                      <Button
+                        secondary
+                        disabled={cancelling === trip.id}
+                        aria-label={`${tr("rides.cancelTrip")}: ${trip.pickupAddress} → ${trip.destinationAddress}`}
+                        onClick={() => void cancelUpcoming(trip)}
+                      >
+                        {tr("rides.cancelTrip")}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
             {active ? (
               <div className="a-rides-active">
@@ -729,6 +822,8 @@ export function Rides() {
                   </div>
                 )}
 
+                <RideSafety ride={ride} />
+
                 <Button
                   secondary
                   className="a-rides-cancel-btn"
@@ -740,6 +835,19 @@ export function Rides() {
               </div>
             ) : (
               <div className="a-rides-booking">
+                {toRate && (
+                  <RateDriver
+                    ride={toRate}
+                    onDone={() => {
+                      rememberRated(toRate.id);
+                      setRatedRides((r) => [...r, toRate.id]);
+                    }}
+                    onSkip={() => {
+                      rememberRated(toRate.id);
+                      setRatedRides((r) => [...r, toRate.id]);
+                    }}
+                  />
+                )}
                 {/* Bolt / Uber segmented Ride vs Send Parcel switcher */}
                 <div className="a-rides-mode-switch" role="tablist">
                   <button
@@ -932,6 +1040,17 @@ export function Rides() {
                   })}
                 </div>
 
+                <SchedulePicker
+                  value={scheduledFor}
+                  onChange={(at) => {
+                    setScheduledFor(at);
+                    key.current = crypto.randomUUID();
+                  }}
+                  minMinutes={20}
+                  nowLabel="when.rideNow"
+                  disabled={busy}
+                />
+
                 {pickup && destination && user && (
                   <FareCard
                     quote={quote}
@@ -961,7 +1080,7 @@ export function Rides() {
                             ? previewLoading
                               ? "Getting your fare…"
                               : "Fare unavailable"
-                            : `${requestType === "delivery" ? "Send with" : "Book"} ${selectedVehicle.name} · ${money(quote.fareMinor / 100)}`}
+                            : `${scheduledFor ? tr("when.schedule") : requestType === "delivery" ? "Send with" : "Book"} ${selectedVehicle.name} · ${money(quote.fareMinor / 100)}`}
                   </Button>
                   <div className="a-rides-trust">
                     <ShieldCheck size={14} />
@@ -1007,6 +1126,7 @@ export function Driver() {
       plate: "",
     }),
     [price, setPrice] = useState(""),
+    [pin, setPin] = useState(""),
     [error, setError] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [tracking, setTracking] = useState(false);
@@ -1096,8 +1216,10 @@ export function Driver() {
   const ride = state.data?.ride;
   const act = async (path: string, body: Row) => {
     setBusy(true);
+    setError(null);
     try {
       await command(path, body);
+      setPin("");
       state.reload();
     } catch (e) {
       setError(friendly(e));
@@ -1105,6 +1227,7 @@ export function Driver() {
       setBusy(false);
     }
   };
+  const needsPin = !!ride?.codeRequired && ride?.status === "driver_arrived";
   return (
     <section className="a-page narrow">
       <h1>{delivery ? "Your delivery workspace" : "Your driver workspace"}</h1>
@@ -1174,6 +1297,10 @@ export function Driver() {
           <p>
             {ride.pickupAddress} → {ride.destinationAddress}
           </p>
+          {["accepted", "driver_en_route", "driver_arrived"].includes(ride.status) && (
+            <NavLinks to={ride.pickupCoords} place="pickup" />
+          )}
+          {ride.status === "in_progress" && <NavLinks to={ride.destinationCoords} place="destination" />}
           {ride.status === "driver_notified" &&
           Number.isInteger(ride.quotedFareMinor) ? (
             <>
@@ -1255,10 +1382,23 @@ export function Driver() {
               "driver_arrived",
               "in_progress",
             ].includes(ride.status) && (
+              <>
+              {needsPin && (
+                <Field label="Rider's PIN" hint="Ask the rider for the 4-digit PIN on their screen.">
+                  <input
+                    inputMode="numeric"
+                    autoComplete="off"
+                    maxLength={4}
+                    value={pin}
+                    onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+                  />
+                </Field>
+              )}
               <Button
-                disabled={busy}
+                disabled={busy || (needsPin && pin.length !== 4)}
                 onClick={() =>
                   act(`/v1/rides/${ride.id}/action`, {
+                    ...(needsPin ? { pin } : {}),
                     action: (
                       {
                         accepted: "driver_en_route",
@@ -1282,6 +1422,7 @@ export function Driver() {
                   )[ride.status]
                 }
               </Button>
+              </>
             )
           )}
         </div>
@@ -1308,7 +1449,15 @@ function DeliveryWork({
   act: (p: string, b: Row) => Promise<void>;
   busy: boolean;
 }) {
-  const orders = useRemote("/v1/orders?scope=driver", undefined, 5000);
+  const orders = useRemote("/v1/orders?scope=driver", undefined, 5000),
+    [codes, setCodes] = useState<Record<string, string>>({});
+  // Before pickup the courier heads to the business, then to the customer.
+  const pickedUp = (o: Row) =>
+    o.orderType === "supermarket" ? ["dispatched", "out_for_delivery"].includes(o.fulfillmentStage) : o.status === "en-route";
+  // The last step of a delivery needs the customer's 4-digit code.
+  const finishing = (o: Row) =>
+    !!o.codeRequired &&
+    (o.orderType === "supermarket" ? o.fulfillmentStage === "out_for_delivery" : o.status !== "plating");
   return (
     <>
       {state?.offer && (
@@ -1352,9 +1501,26 @@ function DeliveryWork({
           <h3>{o.restaurantName}</h3>
           <p>{o.deliveryAddress}</p>
           <p>{label(o.fulfillmentStage || o.status)}</p>
+          {!["completed", "cancelled"].includes(o.status) &&
+            (pickedUp(o) ? (
+              <NavLinks to={o.deliveryCoords} place="the customer" />
+            ) : (
+              <NavLinks to={o.restaurantCoords} place={o.restaurantName || "the business"} />
+            ))}
+          {!["completed", "cancelled"].includes(o.status) && finishing(o) && (
+            <Field label="Customer's delivery code" hint="Ask the customer for the 4-digit code on their screen.">
+              <input
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={4}
+                value={codes[o.id] || ""}
+                onChange={(e) => setCodes({ ...codes, [o.id]: e.target.value.replace(/\D/g, "") })}
+              />
+            </Field>
+          )}
           {!["completed", "cancelled"].includes(o.status) && (
             <Button
-              disabled={busy}
+              disabled={busy || (finishing(o) && (codes[o.id] || "").length !== 4)}
               onClick={() =>
                 act(
                   `/v1/orders/${o.id}/` +
@@ -1371,11 +1537,13 @@ function DeliveryWork({
                           } as Row
                         )[o.fulfillmentStage],
                         expectedVersion: o.version,
+                        ...(finishing(o) ? { deliveryCode: codes[o.id] } : {}),
                       }
                     : {
                         status:
                           o.status === "plating" ? "en-route" : "completed",
                         expectedVersion: o.version,
+                        ...(finishing(o) ? { deliveryCode: codes[o.id] } : {}),
                       },
                 )
               }

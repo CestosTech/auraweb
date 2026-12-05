@@ -1,6 +1,8 @@
 import { SocialModeration } from "./Social";
 import { AdminCommandCenter } from "../components/AdminCommandCenter";
 import { PricingAdmin } from "./Pricing";
+import { AdminMoney } from "./Money";
+import { AdminHelp, AdminSafetyAlerts, AdminUsers, DriverDocuments } from "./Safety";
 import { SupportAdminInbox } from "./Messages";
 import { enablePush } from "./Notifications";
 import React, { useEffect, useRef, useState } from "react";
@@ -137,7 +139,7 @@ export function AdminConsole() {
   const [alertError, setAlertError] = useState<string | null>(null);
   const session = useRemote("/v1/admin/session"),
     { requireLogin, toast } = usePlatform();
-  const [tab, setTab] = useState(section === "operations" || section === "support" || section === "pricing" ? section : "applications"),
+  const [tab, setTab] = useState(["operations", "support", "pricing", "safety", "help", "users"].includes(section || "") ? section!  : "applications"),
     [items, setItems] = useState<Row[]>([]),
     [cursor, setCursor] = useState<string | null>(null),
     [filter, setFilter] = useState("pending"),
@@ -256,6 +258,9 @@ export function AdminConsole() {
         <button type="button" className={!social && tab === "pricing" ? "active" : ""} onClick={() => { setSocial(false); setTab("pricing"); }}>
           Pricing &amp; neighbourhoods
         </button>
+        <button type="button" className={!social && tab === "money" ? "active" : ""} onClick={() => { setSocial(false); setTab("money"); }}>
+          Money &amp; settlements
+        </button>
         <button type="button" className={!social && tab === "analytics" ? "active" : ""} onClick={() => setTab("analytics")}>
           Analytics
         </button>
@@ -280,12 +285,25 @@ export function AdminConsole() {
         <button type="button" className={!social && tab === "support" ? "active" : ""} onClick={() => setTab("support")}>
           Customer support
         </button>
+        <button type="button" className={!social && tab === "safety" ? "active" : ""} onClick={() => { setSocial(false); setTab("safety"); }}>
+          Safety alerts
+        </button>
+        <button type="button" className={!social && tab === "help" ? "active" : ""} onClick={() => { setSocial(false); setTab("help"); }}>
+          Help requests
+        </button>
+        <button type="button" className={!social && tab === "users" ? "active" : ""} onClick={() => { setSocial(false); setTab("users"); }}>
+          Users
+        </button>
       </div>
       {social && <SocialModeration initialTab={section === "community" ? "community" : "events"} onClose={() => setSocial(false)} />}
       {tab === "operations" && <AdminCommandCenter initialQuery={section === "operations" ? targetId : ""} onClose={() => setTab("applications")} embedded />}
       {tab === "support" && <SupportAdminInbox initialId={section === "support" ? targetId : ""} />}
       {tab === "analytics" && <ProductAnalytics />}
       {!social && tab === "pricing" && <PricingAdmin />}
+      {!social && tab === "money" && <AdminMoney />}
+      {!social && tab === "safety" && <AdminSafetyAlerts />}
+      {!social && tab === "help" && <AdminHelp />}
+      {!social && tab === "users" && <AdminUsers />}
       {(tab === "applications" || tab === "audit") && <>
       <Notice error={error} retry={() => load()} />
       {tab === "applications" ? (
@@ -511,6 +529,7 @@ function ApplicationReview({
                 View business location
               </a>
             )}
+            {["driver", "rides"].includes(app.kind) && <DriverDocuments applicationId={app.id || id} />}
           </div>
           <div className="a-review-actions">
             <h3>Make a decision</h3>
@@ -559,6 +578,11 @@ function ApplicationReview({
                   The business profile must be completed before approval.
                 </p>
               )}
+            {action === "approve" && ["driver", "rides"].includes(app.kind) && (
+              <p className="a-warning">
+                Drivers can be approved once their licence, ID, vehicle papers and photo are verified and the licence has not expired.
+              </p>
+            )}
             <Notice error={error || detail.error} />
             <Button
               danger={["reject", "suspend"].includes(action)}

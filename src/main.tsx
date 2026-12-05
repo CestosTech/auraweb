@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import App from './platform/WebPlatform';
 import { AuthProvider } from './context/AuthContext';
+import { ErrorBoundary } from './platform/ErrorBoundary';
 import { registerServiceWorker } from './utils/serviceWorkerRegistration';
 import './index.css';
 
@@ -8,7 +9,9 @@ import './index.css';
 registerServiceWorker();
 
 createRoot(document.getElementById('root')!).render(
-  <AuthProvider>
-    <App />
-  </AuthProvider>
+  <ErrorBoundary>
+    <AuthProvider>
+      <App />
+    </AuthProvider>
+  </ErrorBoundary>
 );

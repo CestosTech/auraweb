@@ -49,6 +49,7 @@ import { LocationPickerModal } from '../components/LocationPickerModal';
 import { auth } from '../firebase/config';
 import type { LocationCoords } from '../types';
 import { Gallery } from './Gallery';
+import { itemPopularity, pageTracker, usePopularity } from './item-popularity';
 
 const categories = ['Carpenter','Electrician','Plumber','Mechanic','Welder','Mason & Builder','Painter','Roofer','AC & Refrigeration','Appliance Repair','Cleaner','Barber & Hair Stylist','Tailor','Caterer','Photographer & Videographer','Tutor','Phone & Computer Repair','Generator Repair','Gardener & Landscaper','Mover & Haulage','Pest Control','Auto Body Repair'];
 const categoryIcons: Record<string, React.ComponentType<{ size?: number }>> = {
@@ -93,6 +94,7 @@ export function ServicesMarket() {
   const [visibleCount, setVisibleCount] = useState(24), [extra, setExtra] = useState<Row[]>([]), [next, setNext] = useState<string | null>(null), [paging, setPaging] = useState(false), [pageError, setPageError] = useState<string | null>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const pagingRef = useRef(false);
+  const popularity = usePopularity('service_offerings'), pages = useRef(pageTracker());
   useEffect(() => { setExtra([]); setNext(feed.data?.nextCursor ?? null); setPageError(null); }, [feed.data]);
   const [query,setQuery] = useState(''), [category,setCategory] = useState(''), [county,setCounty] = useState(''), [locality,setLocality] = useState(''), [filters,setFilters] = useState(false), [profile,setProfile] = useState(false), [compose,setCompose] = useState(false), [editingService,setEditingService] = useState<Row|null>(null), [selected,setSelected] = useState<Row|null>(null), [stars,setStars] = useState<Record<string,number>>({});
   useEffect(() => {
@@ -132,7 +134,11 @@ export function ServicesMarket() {
   const sourceItems = [...(feed.data?.items || []), ...extra].map(item =>
     item.demo || item.qaOnly ? { ...item, demo: true } : item,
   );
-  const rows = sourceItems.filter(r => (!query || `${r.title} ${r.description} ${r.category} ${r.provider?.name} ${r.locality}`.toLowerCase().includes(query.toLowerCase())) && (!category || r.category===category) && (!county || r.county===county) && (!locality || r.locality===locality));
+  const matching = sourceItems.filter(r => (!query || `${r.title} ${r.description} ${r.category} ${r.provider?.name} ${r.locality}`.toLowerCase().includes(query.toLowerCase())) && (!category || r.category===category) && (!county || r.county===county) && (!locality || r.locality===locality));
+  // Without a search every service gets a fair turn; popular ones come up more often.
+  const pageOf = pages.current(sourceItems.map(r => String(r.id)));
+  const rows = query ? matching : popularity.order(matching, r => String(r.id), { kind: 'service_offerings', page: r => pageOf(String(r.id)) });
+  useEffect(() => { if (selected?.id && !selected.demo) itemPopularity.opened('service_offerings', String(selected.id)); }, [selected?.id]);
   useEffect(() => setVisibleCount(24), [query, category, county, locality]);
   useEffect(() => {
     const target = loadMoreRef.current;

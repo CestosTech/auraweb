@@ -59,6 +59,11 @@ import {
 import { Gallery } from "./Gallery";
 import { CartSheet } from "./Commerce";
 import { RouteDirectionsDialog } from "./Location";
+import { AvailabilityNote } from "./MerchantTools";
+import { SearchResults } from "./CustomerPolish";
+import { itemFields, placeFields, rankSearch, suggestionFor } from "./search";
+import { useT } from "./i18n";
+import { ItemPopularity, itemPopularity, pageTracker, usePopularity } from "./item-popularity";
 const merchantOf = (r: Row, k: Kind) =>
   k === "food"
     ? r.restaurantId
@@ -66,7 +71,8 @@ const merchantOf = (r: Row, k: Kind) =>
       ? r.supermarketId
       : r.vendorId || r.workspaceId;
 export function Catalog({ kind }: { kind: Kind }) {
-  const { user } = useAuth();
+  const { user } = useAuth(),
+    tr = useT();
   const { saved, toggleSaved, cart, requireLogin } = usePlatform(),
     feed = useRemote(`/v1/catalog/${catalogs[kind]}`, undefined, 0, false),
     shops = useRemote(
@@ -81,7 +87,10 @@ export function Catalog({ kind }: { kind: Kind }) {
     [cursor, setCursor] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null),
-    [query, setQuery] = useState(""),
+    // "?q=" opens the page with a search already typed (Not found page, search engines).
+    [query, setQuery] = useState(() =>
+      (new URLSearchParams(location.search).get("q") || "").slice(0, 120),
+    ),
     [merchant, setMerchant] = useState(
       new URLSearchParams(location.search).get(kind === "food" ? "kitchen" : "business") || "",
     ),
@@ -97,6 +106,12 @@ export function Catalog({ kind }: { kind: Kind }) {
     [detail, setDetail] = useState<Row | null>(null),
     [basket, setBasket] = useState(false),
     [nearby, setNearby] = useState("");
+  const popularity = usePopularity(catalogs[kind]),
+    pages = useRef(pageTracker());
+  // Count each item opened, however it was opened (card, link, search).
+  useEffect(() => {
+    if (detail?.id) itemPopularity.opened(catalogs[kind], String(detail.id));
+  }, [detail?.id, kind]);
   const manual = useRef(Boolean(merchant));
   const paginationSentinel = useRef<HTMLDivElement>(null);
   const pagingRef = useRef(false);
@@ -298,8 +313,11 @@ export function Catalog({ kind }: { kind: Kind }) {
     };
     return text.includes(value) || !!patterns[value]?.test(text);
   };
-  const filtered = items
-    .filter((r) => {
+  // Ranked search: accents, word prefixes and one typo are forgiven.
+  const searchText = query.trim(),
+    itemHits = searchText ? rankSearch(items, searchText, itemFields) : [],
+    itemScore = new Map(itemHits.map((h) => [h.item.id, h.score]));
+  const matching = items.filter((r) => {
       if (
         kind === "food" &&
         !merchant &&
@@ -316,13 +334,7 @@ export function Catalog({ kind }: { kind: Kind }) {
         return false;
       if (tab === "saved" && !saved.has(`${catalogs[kind]}:${r.id}`))
         return false;
-      if (
-        query &&
-        !`${nameOf(r)} ${r.description || ""} ${r.categoryLabel || r.category || ""} ${r.subcategory || ""} ${r.brand || ""} ${r.make || ""} ${r.model || ""}`
-          .toLowerCase()
-          .includes(query.toLowerCase())
-      )
-        return false;
+      if (searchText && !itemScore.has(r.id)) return false;
       const d = deal(r);
       if (
         (filters.min && d.price < Number(filters.min)) ||
@@ -355,15 +367,33 @@ export function Catalog({ kind }: { kind: Kind }) {
       if (filters.yearMin && Number(r.year) < Number(filters.yearMin))
         return false;
       return true;
-    })
-    .sort((a, b) =>
-      filters.sort === "price_asc"
-        ? deal(a).price - deal(b).price
-        : filters.sort === "price_desc"
-          ? deal(b).price - deal(a).price
-          : 0,
-    );
+    });
+  // Price sorts and search keep their own ranking. Otherwise every item gets
+  // a fair turn and popular ones come up more often (see item-popularity.ts).
+  const pageOf = pages.current(items.map((r) => String(r.id)));
+  const filtered =
+    filters.sort || searchText || tab === "saved"
+      ? matching.sort((a, b) =>
+          filters.sort === "price_asc"
+            ? deal(a).price - deal(b).price
+            : filters.sort === "price_desc"
+              ? deal(b).price - deal(a).price
+              : searchText
+                ? (itemScore.get(b.id) ?? 0) - (itemScore.get(a.id) ?? 0)
+                : 0,
+        )
+      : popularity.order(matching, (r) => String(r.id), {
+          kind: catalogs[kind],
+          page: (r) => pageOf(String(r.id)),
+        });
   const shopRows = shops.data?.items || [];
+  // Customers searching food, groceries or shopping see grouped results.
+  const searching =
+    !!searchText && tab === "shopping" && ["food", "grocery", "lifestyle"].includes(kind);
+  const placeHits = searching && !merchant ? rankSearch(shopRows as Row[], searchText, placeFields) : [];
+  const searchSuggestion = searching
+    ? suggestionFor([...placeHits, ...itemHits].sort((a, b) => b.score - a.score))
+    : undefined;
   const selectedMerchant = shopRows.find((s: Row) => s.id === merchant),
     categoryOrder: string[] = Array.isArray(selectedMerchant?.categoryOrder)
       ? selectedMerchant.categoryOrder
@@ -402,7 +432,20 @@ export function Catalog({ kind }: { kind: Kind }) {
     });
   const bf = filtered.filter((i) => deal(i).blackFriday),
     sales = filtered.filter((i) => deal(i).active && !deal(i).blackFriday);
-  const spotlightPool = [...filtered].sort((a, b) => {
+  // The business's featured picks stay first. After them, popular dishes and
+  // chef specials come up more often, but every item gets a turn.
+  const featuredRank = (r: Row) => {
+    const i = featuredItemIds.indexOf(r.id);
+    return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+  };
+  const spotlightPool = ItemPopularity.enabled
+    ? popularity
+        .order(filtered, (r) => String(r.id), {
+          kind: catalogs[kind],
+          boost: (r) => (r.isChefSpecial ? 2 : 0) + (r.isPopular ? 1 : 0),
+        })
+        .sort((a, b) => featuredRank(a) - featuredRank(b))
+    : [...filtered].sort((a, b) => {
     const af = featuredItemIds.indexOf(a.id),
       bf = featuredItemIds.indexOf(b.id);
     if (af >= 0 || bf >= 0)
@@ -547,20 +590,23 @@ export function Catalog({ kind }: { kind: Kind }) {
         ) : (
           <>
             {tab === "shopping" &&
+              !searching &&
               familiarRow.length > 0 &&
               row(
                 familiarRow,
-                "Your kind of meal",
-                "INSPIRED BY YOUR PAST PICKS",
+                tr("home.familiar"),
+                tr("home.familiarEyebrow"),
               )}
             {tab === "shopping" &&
+              !searching &&
               bfRow.length > 0 &&
-              row(bfRow, "Black Friday finds", "LIMITED-TIME PRICES")}
+              row(bfRow, tr("home.blackFriday"), tr("home.blackFridayEyebrow"))}
             {tab === "shopping" &&
+              !searching &&
               !bfRow.length &&
               spotlightRow.length > 0 &&
               (kind === "food" ? (
-                row(spotlightRow, "Popular dishes", "FROM LOCAL KITCHENS")
+                row(spotlightRow, tr("home.popular"), tr("home.popularEyebrow"))
               ) : (
                 <SpotlightHero
                   items={spotlightRow}
@@ -569,16 +615,18 @@ export function Catalog({ kind }: { kind: Kind }) {
                 />
               ))}
             {tab === "shopping" &&
+              !searching &&
               salesRow.length > 0 &&
-              row(salesRow, "On sale today", "A LITTLE MORE VALUE")}
+              row(salesRow, tr("home.sale"), tr("home.saleEyebrow"))}
             {tab !== "saved" && (
               <>
                 <div className="a-catalog-top">
-                  <div className="a-search">
-                    <Search size={20} />
+                  <div className="a-search" role="search">
+                    <Search size={20} aria-hidden="true" />
                     <input
-                      aria-label={`Search ${titles[kind]}`}
-                      placeholder={`Search ${kind === "grocery" ? "groceries and stores" : titles[kind].toLowerCase()}`}
+                      type="search"
+                      aria-label={tr(`search.${kind}`)}
+                      placeholder={tr(`search.${kind}`)}
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                     />
@@ -586,10 +634,10 @@ export function Catalog({ kind }: { kind: Kind }) {
                       <button
                         type="button"
                         className="a-search-clear"
-                        aria-label="Clear search"
+                        aria-label={tr("search.clear")}
                         onClick={() => setQuery("")}
                       >
-                        <X size={14} />
+                        <X size={14} aria-hidden="true" />
                       </button>
                     )}
                   </div>
@@ -613,10 +661,10 @@ export function Catalog({ kind }: { kind: Kind }) {
                   </button>
                   <button
                     className="a-icon"
-                    aria-label="Advanced filters"
+                    aria-label={tr("filters.open")}
                     onClick={() => setFilterOpen(true)}
                   >
-                    <SlidersHorizontal size={21} />
+                    <SlidersHorizontal size={21} aria-hidden="true" />
                     {Object.values(filters).some(Boolean) && (
                       <span className="a-count">•</span>
                     )}
@@ -652,7 +700,7 @@ export function Catalog({ kind }: { kind: Kind }) {
                     className={!category ? "active" : ""}
                     onClick={() => setCategory("")}
                   >
-                    All
+                    {tr("home.all")}
                   </button>
                   {categories.map((c) => (
                     <button
@@ -670,7 +718,7 @@ export function Catalog({ kind }: { kind: Kind }) {
                       className={!merchant ? "active" : ""}
                       onClick={() => selectMerchant("")}
                     >
-                      All {kind === "food" ? "kitchens" : "shops"}
+                      {tr(kind === "food" ? "home.allKitchens" : "home.allShops")}
                     </button>
                     {shopRows.map((s: Row) => (
                       <button
@@ -733,6 +781,40 @@ export function Catalog({ kind }: { kind: Kind }) {
             />
             {feed.loading ? (
               <GridSkeleton />
+            ) : searching ? (
+              <SearchResults
+                query={searchText}
+                suggestion={searchSuggestion}
+                onSuggest={setQuery}
+                groups={[
+                  {
+                    key: "places",
+                    title: tr("search.places"),
+                    items: placeHits.map((h) => h.item),
+                    render: (s) => (
+                      <MerchantCard
+                        merchant={s}
+                        compact
+                        type={kind === "food" ? "kitchen" : "shop"}
+                        onOpen={() => selectMerchant(s.id)}
+                      />
+                    ),
+                  },
+                  {
+                    key: "items",
+                    title: tr(kind === "food" ? "search.dishes" : kind === "grocery" ? "search.groceries" : "search.items"),
+                    items: filtered,
+                    render: (r) => (
+                      <ProductCard
+                        item={r}
+                        kind={kind}
+                        hideFavorite={kind === "food"}
+                        onOpen={() => setDetail(r)}
+                      />
+                    ),
+                  },
+                ]}
+              />
             ) : tab === "shops" ? (
               <div className="a-grid">
                 {shopRows.map((s: Row) => (
@@ -753,11 +835,11 @@ export function Catalog({ kind }: { kind: Kind }) {
                   <div className="a-section-heading a-grid-bar">
                     <h2>
                       {tab === "saved"
-                        ? `${filtered.length} saved`
-                        : `${gridItems.length} finds for you`}
+                        ? tr("home.saved", { n: filtered.length })
+                        : tr("home.finds", { n: gridItems.length })}
                     </h2>
                     {tab !== "saved" && (
-                      <div className="a-sort-bar" role="group" aria-label="Sort items">
+                      <div className="a-sort-bar" role="group" aria-label={tr("sort.label")}>
                         <button
                           type="button"
                           className={!filters.sort && !filters.sale ? "active" : ""}
@@ -770,7 +852,7 @@ export function Catalog({ kind }: { kind: Kind }) {
                             })
                           }
                         >
-                          Featured
+                          {tr("sort.featured")}
                         </button>
                         {(items.some((r) => deal(r).active) || filters.sale) && (
                           <button
@@ -783,7 +865,7 @@ export function Catalog({ kind }: { kind: Kind }) {
                               }))
                             }
                           >
-                            On sale
+                            {tr("sort.sale")}
                           </button>
                         )}
                         <button
@@ -799,7 +881,7 @@ export function Catalog({ kind }: { kind: Kind }) {
                             }))
                           }
                         >
-                          Lowest price
+                          {tr("sort.low")}
                         </button>
                         <button
                           type="button"
@@ -814,7 +896,7 @@ export function Catalog({ kind }: { kind: Kind }) {
                             }))
                           }
                         >
-                          Highest price
+                          {tr("sort.high")}
                         </button>
                       </div>
                     )}
@@ -823,13 +905,13 @@ export function Catalog({ kind }: { kind: Kind }) {
                 {!filtered.length && (
                   <Empty
                     title={
-                      tab === "saved" ? "No saved items yet" : "No items match"
+                      tab === "saved" ? tr("empty.noSaved") : tr("empty.noMatch")
                     }
                   >
                     <p>
                       {tab === "saved"
-                        ? "Tap the heart on any item to save it here."
-                        : "Try a different category or reset the filters."}
+                        ? tr("empty.noSavedHint")
+                        : tr("empty.noMatchHint")}
                     </p>
                     <Button
                       secondary
@@ -844,7 +926,7 @@ export function Catalog({ kind }: { kind: Kind }) {
                         setDepartment("");
                       }}
                     >
-                      {tab === "saved" ? "Browse items" : "Reset filters"}
+                      {tab === "saved" ? tr("empty.browse") : tr("empty.reset")}
                     </Button>
                   </Empty>
                 )}
@@ -867,14 +949,14 @@ export function Catalog({ kind }: { kind: Kind }) {
                   shopRows.length > 0 && (
                     <section className="a-section">
                       <div className="a-section-heading">
-                        <h2>Meet the kitchens</h2>
+                        <h2>{tr("home.kitchens")}</h2>
                         <Button
                           secondary
                           onClick={() =>
                             setTab(tab === "shops" ? "shopping" : "shops")
                           }
                         >
-                          Explore kitchens
+                          {tr("home.exploreKitchens")}
                         </Button>
                       </div>
                       <div className="a-feature-row">
@@ -892,7 +974,7 @@ export function Catalog({ kind }: { kind: Kind }) {
                   )}
                 {tab !== "saved" && gridItems.length > 12 && (
                   <section className="a-section">
-                    <h2>More to explore</h2>
+                    <h2>{tr("home.more")}</h2>
                     <div className="a-grid">
                       {gridItems.slice(12).map((r) => (
                         <ProductCard
@@ -945,7 +1027,7 @@ export function Catalog({ kind }: { kind: Kind }) {
               ))}
               <button onClick={() => setBasket(true)}>
                 <ShoppingBag size={18} />
-                Cart
+                {tr("tabs.cart")}
                 {count > 0 && <small className="a-count">{count}</small>}
               </button>
             </>
@@ -960,7 +1042,7 @@ export function Catalog({ kind }: { kind: Kind }) {
                 ) : (
                   <ShoppingBag size={18} />
                 )}
-                Shopping
+                {tr("tabs.shopping")}
               </button>
               {kind === "grocery" && (
                 <button
@@ -968,7 +1050,7 @@ export function Catalog({ kind }: { kind: Kind }) {
                   onClick={() => setTab("shops")}
                 >
                   <Store size={18} />
-                  Shops
+                  {tr("tabs.shops")}
                 </button>
               )}
               <button
@@ -978,11 +1060,11 @@ export function Catalog({ kind }: { kind: Kind }) {
                 }}
               >
                 <Bookmark size={18} />
-                Saved
+                {tr("tabs.saved")}
               </button>
               <button onClick={() => setBasket(true)}>
                 <ShoppingBasket size={18} />
-                Basket
+                {tr("tabs.basket")}
                 {count > 0 && <small className="a-count">{count}</small>}
               </button>
             </>
@@ -1074,7 +1156,8 @@ function KitchenStorefront({
   featuredItems: Row[];
   onResetFilters: () => void;
 }) {
-  const { toast } = usePlatform();
+  const { toast } = usePlatform(),
+    tr = useT();
   const [logoFailed, setLogoFailed] = useState(false);
   const [directionsOpen, setDirectionsOpen] = useState(false);
   useEffect(() => setLogoFailed(false), [kitchen.id, kitchen.logoImage]);
@@ -1270,6 +1353,7 @@ function KitchenStorefront({
                 {opensAt ? `Opens at ${opensAt}` : "This kitchen is currently closed. You can still explore its menu."}
               </p>
             )}
+            {!isClosed && <AvailabilityNote merchant={kitchen} />}
           </div>
           {hasContactMeta && (
             <aside className="a-kitchen-meta" aria-label="Kitchen location and contact">
@@ -1318,10 +1402,11 @@ function KitchenStorefront({
           <div className="a-kitchen-menu-tools">
             {allKitchenItemsCount > 0 && (
               <div className="a-search a-kitchen-search">
-                <Search size={18} />
+                <Search size={18} aria-hidden="true" />
                 <input
+                  type="search"
                   aria-label={`Search ${kitchen.name} menu`}
-                  placeholder="Search this menu"
+                  placeholder={tr("search.menu")}
                   value={query}
                   onChange={(e) => onQuery(e.target.value)}
                 />

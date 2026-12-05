@@ -76,11 +76,4 @@ export function LegalPage({ privacy = false }: { privacy?: boolean }) {
     </article>
   );
 }
-export function LegalLinks() {
-  return (
-    <nav aria-label="Legal" className="a-legal-links">
-      <a href="/terms">Terms & Conditions</a>
-      <a href="/privacy">Privacy Policy</a>
-    </nav>
-  );
-}
+export { LegalLinks } from "./LegalLinks";

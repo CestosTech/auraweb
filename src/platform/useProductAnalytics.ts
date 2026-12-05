@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { command } from "../utils/commandApi";
+import { useConsent } from "./consent";
 
 const appByRoute: Record<string, string> = {
   "": "food",
@@ -16,9 +17,13 @@ const appByRoute: Record<string, string> = {
   live: "live_market",
 };
 
+// Non-essential: runs only after the visitor accepts analytics in the
+// cookie banner (see consent.ts).
 export function useProductAnalytics(route: string, uid?: string) {
   const app = appByRoute[route];
+  const allowed = useConsent() === "accepted";
   useEffect(() => {
+    if (!allowed) return;
     const reportInstall = () => {
       try {
         if (localStorage.getItem("aura_install_reported") === "1") return;
@@ -37,14 +42,14 @@ export function useProductAnalytics(route: string, uid?: string) {
     }
     window.addEventListener("appinstalled", reportInstall);
     return () => window.removeEventListener("appinstalled", reportInstall);
-  }, []);
+  }, [allowed]);
 
   useEffect(() => {
-    if (uid && app) void command("/v1/analytics/usage", { app }).catch(() => {});
-  }, [app, uid]);
+    if (allowed && uid && app) void command("/v1/analytics/usage", { app }).catch(() => {});
+  }, [allowed, app, uid]);
 
   useEffect(() => {
-    if (!app) return;
+    if (!allowed || !app) return;
     const recordSearch = (event: KeyboardEvent) => {
       if (event.key !== "Enter" || event.repeat || event.isComposing) return;
       const input = event.target;
@@ -57,5 +62,5 @@ export function useProductAnalytics(route: string, uid?: string) {
     };
     window.addEventListener("keydown", recordSearch);
     return () => window.removeEventListener("keydown", recordSearch);
-  }, [app]);
+  }, [allowed, app]);
 }

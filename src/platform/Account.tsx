@@ -10,9 +10,13 @@ import { LocationDialog } from "./Location";
 import { disablePush } from "./Notifications";
 import { auraShareUrl } from "./share";
 import { Row } from "./model";
+import { DeleteAccountDialog } from "./DeleteAccount";
+import { LanguageSwitch } from "./CustomerPolish";
+import { useT } from "./i18n";
 export function Account() {
   const { user, logout } = useAuth(),
     { requireLogin, toast, confirm, theme, setTheme } = usePlatform(),
+    tr = useT(),
     delivery = useRemote(user ? "/v1/me/delivery" : null),
     preferences = useRemote(user ? "/v1/me/food-preferences" : null),
     productPreferences = useRemote(user ? "/v1/me/preferences" : null),
@@ -27,6 +31,7 @@ export function Account() {
       coords: null,
     }),
     [busy, setBusy] = useState(false),
+    [deleting, setDeleting] = useState(false),
     [supportBusy, setSupportBusy] = useState(false),
     [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -190,6 +195,11 @@ export function Account() {
           onChange={(v) => setTheme(v as "light" | "dark")}
         />
       </section>
+      <section className="a-section a-card" aria-labelledby="account-language">
+        <h3 id="account-language">{tr("lang.label")}</h3>
+        <p>{tr("lang.intro")}</p>
+        <LanguageSwitch />
+      </section>
       <div className="a-stack a-section">
         <Button secondary onClick={() => go("/messages")}>
           Messages
@@ -214,6 +224,23 @@ export function Account() {
           >
             Sign out
           </Button>
+        )}
+        {user && (
+          <Button danger onClick={() => setDeleting(true)}>
+            Delete account
+          </Button>
+        )}
+        {deleting && (
+          <DeleteAccountDialog
+            onClose={() => setDeleting(false)}
+            onDeleted={async () => {
+              setDeleting(false);
+              await disablePush().catch(() => {});
+              logout();
+              toast("Your account was deleted.");
+              go("/");
+            }}
+          />
         )}
       </div>
       <section className="a-section a-card">

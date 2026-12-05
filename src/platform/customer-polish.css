@@ -1,0 +1,33 @@
+/* Offline banner, language switch, scheduling, receipts and search results. */
+.a-offline {
+  position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 8px 14px; background: #3a2a00; color: #fff6dc; font-size: 14px; font-weight: 600; text-align: center;
+}
+.a-offline.is-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); }
+.a-lang-switch { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgba(0, 0, 0, .05); }
+html[data-theme="dark"] .a-lang-switch { background: rgba(255, 255, 255, .08); }
+.a-lang-switch button { border: 0; background: none; padding: 6px 12px; border-radius: 999px; font: inherit; font-size: 13px; color: inherit; cursor: pointer; }
+.a-lang-switch button.active { background: #048747; color: #fff; font-weight: 600; }
+.a-when { border: 0; margin: 14px 0 0; padding: 0; min-width: 0; }
+.a-when legend { font-weight: 700; margin-bottom: 6px; padding: 0; }
+.a-when select { width: 100%; }
+.a-scheduled-note { display: inline-block; margin: 6px 0; padding: 4px 10px; border-radius: 999px; background: #e8f5ec; color: #0b5a31; font-size: 13px; font-weight: 600; }
+html[data-theme="dark"] .a-scheduled-note { background: rgba(4, 135, 71, .22); color: inherit; }
+.a-receipt { margin: 16px 0 8px; }
+.a-receipt dl { margin: 0; }
+.a-receipt dt, .a-receipt dd { margin: 0; }
+.a-receipt .a-row { padding: 6px 0; }
+.a-receipt-total { border-top: 1px solid rgba(0, 0, 0, .1); margin-top: 4px; font-weight: 700; font-size: 17px; }
+html[data-theme="dark"] .a-receipt-total { border-top-color: rgba(255, 255, 255, .14); }
+.a-receipt-pay, .a-receipt-refund { margin: 6px 0; color: var(--muted, #5f6b63); font-size: 14px; }
+.a-search-list { list-style: none; margin: 0; padding: 0; }
+.a-search-list > li { min-width: 0; }
+.a-search-group h2 small { font-size: 14px; color: var(--muted, #5f6b63); font-weight: 600; }
+.a-search-suggest { margin: 0 0 8px; }
+.a-upcoming { margin: 0 0 16px; padding: 12px 14px; border-radius: 16px; background: rgba(4, 135, 71, .07); }
+.a-upcoming h2 { font-size: 16px; margin: 0 0 8px; }
+.a-upcoming ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.a-upcoming li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.a-upcoming li span { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.a-upcoming li strong { display: block; }
+.a-site-footer .a-lang-switch { margin-left: auto; }
