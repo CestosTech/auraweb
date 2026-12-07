@@ -50,3 +50,16 @@ html[data-theme="dark"] .a-receipt-total { border-top-color: rgba(255, 255, 255,
 .a-chips button.a-dept-chip.active svg {
   color: currentColor;
 }
+
+/* Gallery video: label shown when the browser started a video without sound. */
+.a-icon .a-sound-hint {
+  margin-left: 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.a-icon:has(.a-sound-hint) {
+  width: auto;
+  padding: 0 12px;
+  border-radius: 999px;
+}

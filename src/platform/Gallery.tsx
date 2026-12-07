@@ -98,6 +98,19 @@ export function Gallery({
     </>
   );
 }
+// Videos play with sound unless the visitor muted one (remembered while the tab is open).
+let soundWanted = true;
+export function playWithSound(video: HTMLVideoElement, onMuted: (muted: boolean) => void) {
+  video.muted = !soundWanted;
+  onMuted(video.muted);
+  return video.play().catch(() => {
+    // Browsers can refuse sound before the visitor has tapped the page: play muted instead.
+    if (video.muted) return;
+    video.muted = true;
+    onMuted(true);
+    return video.play().catch(() => undefined);
+  });
+}
 function GalleryVideo({
   src,
   contain = false,
@@ -106,7 +119,7 @@ function GalleryVideo({
   contain?: boolean;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
-  const [muted, setMuted] = useState(true),
+  const [muted, setMuted] = useState(() => !soundWanted),
     [playing, setPlaying] = useState(false),
     [loading, setLoading] = useState(false),
     [progress, setProgress] = useState(0);
@@ -114,8 +127,7 @@ function GalleryVideo({
     const video = ref.current!;
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting)
-          void video.play().catch(() => setPlaying(false));
+        if (entry.isIntersecting) void playWithSound(video, setMuted);
         else video.pause();
       },
       { threshold: 0.6 },
@@ -172,8 +184,15 @@ function GalleryVideo({
         className="a-icon"
         aria-label={playing ? "Pause video" : "Play video"}
         onClick={() => {
-          if (playing) ref.current?.pause();
-          else void ref.current?.play();
+          const video = ref.current;
+          if (!video) return;
+          if (playing) video.pause();
+          else {
+            // A tap counts as permission, so play with sound if they want it.
+            video.muted = !soundWanted;
+            setMuted(video.muted);
+            void video.play();
+          }
         }}
         style={{ position: "absolute", bottom: 18, left: 14 }}
       >
@@ -182,10 +201,15 @@ function GalleryVideo({
       <button
         className="a-icon"
         aria-label={muted ? "Unmute video" : "Mute video"}
-        onClick={() => setMuted(!muted)}
+        onClick={() => {
+          soundWanted = muted;
+          if (ref.current) ref.current.muted = !muted;
+          setMuted(!muted);
+        }}
         style={{ position: "absolute", bottom: 18, right: 14 }}
       >
         {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+        {muted && soundWanted && <span className="a-sound-hint">Tap for sound</span>}
       </button>
       <div
         style={{
