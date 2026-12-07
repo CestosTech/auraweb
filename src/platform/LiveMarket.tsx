@@ -30,6 +30,7 @@ import {
 import { Checkout } from "./Commerce";
 import { MerchantOrder } from "./Business";
 import { putFile } from "./Messages";
+import { GrowEmpty } from "./GrowEmpty";
 export function LiveMarket({ id }: { id?: string }) {
   const { user } = useAuth(),
     mine = useRemote(user ? "/v1/live/mine" : null),
@@ -97,18 +98,12 @@ export function LiveMarket({ id }: { id?: string }) {
           ))}
         </div>
       ) : (
-        <Empty title="The next live find is coming">
-          <p>Live broadcasts and past lives will appear here.</p>
-          <Button
-            secondary
-            style={{ marginTop: 8 }}
-            onClick={async () => {
-              if (await requireLogin()) setStudio(true);
-            }}
-          >
-            Open your merchant studio
-          </Button>
-        </Empty>
+        <GrowEmpty
+          kind="live"
+          onCreate={async () => {
+            if (await requireLogin()) setStudio(true);
+          }}
+        />
       )}
       {(feed.data?.sessions || []).length > 0 && (
         <div className="a-section">

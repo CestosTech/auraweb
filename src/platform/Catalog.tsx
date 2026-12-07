@@ -64,6 +64,15 @@ import { SearchResults } from "./CustomerPolish";
 import { itemFields, placeFields, rankSearch, suggestionFor } from "./search";
 import { useT } from "./i18n";
 import { ItemPopularity, itemPopularity, pageTracker, usePopularity } from "./item-popularity";
+import { GrowEmpty, type GrowKind } from "./GrowEmpty";
+// The business portal kind for each catalog: used to create a listing.
+const PORTAL_KIND: Record<Kind, GrowKind> = {
+  food: "restaurant",
+  grocery: "supermarket",
+  property: "property",
+  motor: "motors",
+  lifestyle: "lifestyle",
+};
 const merchantOf = (r: Row, k: Kind) =>
   k === "food"
     ? r.restaurantId
@@ -387,6 +396,11 @@ export function Catalog({ kind }: { kind: Kind }) {
           page: (r) => pageOf(String(r.id)),
         });
   const shopRows = shops.data?.items || [];
+  // Nothing listed in this section at all (not just filtered away): the page
+  // invites people to list or to invite someone who should.
+  const growKind = PORTAL_KIND[kind];
+  const sectionEmpty =
+    !items.length && !cursor && !feed.loading && !error && !feed.error;
   // Customers searching food, groceries or shopping see grouped results.
   const searching =
     !!searchText && tab === "shopping" && ["food", "grocery", "lifestyle"].includes(kind);
@@ -647,14 +661,7 @@ export function Catalog({ kind }: { kind: Kind }) {
                     title={`Create in ${titles[kind]}`}
                     onClick={async () => {
                       if (!(await requireLogin())) return;
-                      const portalKind = {
-                        food: "restaurant",
-                        grocery: "supermarket",
-                        property: "property",
-                        motor: "motors",
-                        lifestyle: "lifestyle",
-                      }[kind];
-                      go(`/portal?kind=${portalKind}&create=1`);
+                      go(`/portal?kind=${growKind}&create=1`);
                     }}
                   >
                     <Plus size={21} strokeWidth={2.7} />
@@ -815,6 +822,8 @@ export function Catalog({ kind }: { kind: Kind }) {
                   },
                 ]}
               />
+            ) : tab === "shops" && !shopRows.length && !shops.loading && !shops.error ? (
+              <GrowEmpty kind={growKind} />
             ) : tab === "shops" ? (
               <div className="a-grid">
                 {shopRows.map((s: Row) => (
@@ -902,7 +911,8 @@ export function Catalog({ kind }: { kind: Kind }) {
                     )}
                   </div>
                 )}
-                {!filtered.length && (
+                {sectionEmpty && tab === "shopping" && <GrowEmpty kind={growKind} />}
+                {!filtered.length && !(sectionEmpty && tab === "shopping") && (
                   <Empty
                     title={
                       tab === "saved" ? tr("empty.noSaved") : tr("empty.noMatch")
@@ -2134,7 +2144,7 @@ export function ItemDetail({
     shop = shops.find((s) => s.id === merchantOf(item, kind)),
     d = deal(item),
     catalogPaths = {
-      food: "/",
+      food: "/food",
       grocery: "/groceries",
       property: "/homes",
       motor: "/motors",

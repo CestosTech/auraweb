@@ -42,6 +42,7 @@ import {
   Empty,
 } from "./ui";
 import { Gallery } from "./Gallery";
+import { GrowEmpty } from "./GrowEmpty";
 import { MediaEditor, DateTimeField } from "./EditorFields";
 import { LocationDialog, RouteDirectionsDialog, SmallMap } from "./Location";
 const contentAgreement = { accepted: true, version: "2026-11-24" };
@@ -557,6 +558,13 @@ export function Social({
             </button>
           ))}
         </div>
+      ) : tab === "Explore" && !category && !query && !feed.error && !next ? (
+        <GrowEmpty
+          kind={events ? "event" : "community"}
+          onCreate={async () => {
+            if (await requireLogin()) setEditing(true);
+          }}
+        />
       ) : (
         <Empty
           title={
