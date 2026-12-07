@@ -286,7 +286,7 @@ function Shell() {
     food: {
       title: "Food delivery",
       description:
-        "Order food, local dishes, and everyday essentials from kitchens across Monrovia and Liberia on Aura.",
+        "Order food, local dishes, and everyday essentials from kitchens across Liberia on Aura.",
     },
     groceries: {
       title: "Groceries & Supermarkets",
@@ -296,7 +296,7 @@ function Shell() {
     homes: {
       title: "Homes & Real Estate",
       description:
-        "Browse apartments, houses, and commercial spaces for rent or sale across Monrovia and Liberia.",
+        "Browse apartments, houses, and commercial spaces for rent or sale across Liberia.",
     },
     motors: {
       title: "Motors & Vehicles",
@@ -331,7 +331,7 @@ function Shell() {
     rides: {
       title: "Rides",
       description:
-        "Book reliable rides across Monrovia and Liberia with upfront route estimates.",
+        "Book reliable rides across Liberia with upfront route estimates.",
     },
   };
   const routeKey = parts[0] || "";

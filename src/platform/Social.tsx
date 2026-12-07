@@ -1298,8 +1298,8 @@ function SocialEditor({
       wide
     >
       <p>
-        Reviewed before it appears publicly. Changes to a published page are
-        reviewed again.
+        Your page goes live as soon as you publish it. Aura may remove pages
+        that break the publishing rules.
       </p>
       <fieldset disabled={busy || uncertain}>
         <Field label="Title">
@@ -1585,7 +1585,7 @@ function SocialEditor({
           ? "Submitting..."
           : uncertain
             ? "Retry submission confirmation"
-            : "Submit for approval"}
+            : "Publish"}
         </Button>
       </section>
       {location && (

@@ -1988,7 +1988,7 @@ export function ProductCard({
                   ? "Add to basket"
                   : kind === "lifestyle"
                     ? "Add to cart"
-                    : "Message owner"
+                    : kind === "property" ? "Message owner" : "Message seller"
           }
         >
           {["food", "grocery", "lifestyle"].includes(kind) ? (
@@ -2519,7 +2519,7 @@ export function ItemDetail({
                 {contact.data?.canChat && (
                   <Button secondary onClick={() => openChat(kind, item.id)}>
                     <MessageCircle size={16} />
-                    Message owner
+                    {kind === "property" ? "Message owner" : "Message seller"}
                   </Button>
                 )}
               </div>

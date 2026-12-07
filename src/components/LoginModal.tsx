@@ -34,12 +34,36 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
   const [error, setError] = useState('');
   const verifier = useRef<RecaptchaVerifier | null>(null);
   const container = useRef<HTMLDivElement>(null);
+  // Each sign-in attempt gets a number. Google's popup or the reCAPTCHA can
+  // leave a sign-in call waiting forever (popup closed or blocked, check
+  // expired); cancelling moves to a new number so the dialog never stays
+  // stuck, and a late answer from the old attempt is ignored.
+  const attempt = useRef(0);
+  const stopWaiting = (message = '') => {
+    attempt.current += 1;
+    verifier.current?.clear(); verifier.current = null;
+    if (container.current) container.current.innerHTML = '';
+    setBusy(false); setError(message);
+  };
+  const close = () => { stopWaiting(); onClose(); };
   useEffect(() => {
-    if (!isOpen) { verifier.current?.clear(); verifier.current = null; setConfirmation(null); setRequestedPhone(''); setCode(''); setError(''); return; }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose(); };
+    if (!isOpen) { attempt.current += 1; verifier.current?.clear(); verifier.current = null; setBusy(false); setConfirmation(null); setRequestedPhone(''); setCode(''); setError(''); return; }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('keydown', onKey); verifier.current?.clear(); verifier.current = null; };
-  }, [isOpen, busy, onClose]);
+    return () => { document.removeEventListener('keydown', onKey); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, onClose]);
+  // When the person comes back from Google's window and nothing happened (the
+  // window was closed or blocked), give the buttons back after a moment.
+  useEffect(() => {
+    if (!busy || phoneMode) return;
+    const mine = attempt.current;
+    let timer = 0;
+    const back = () => { window.clearTimeout(timer); timer = window.setTimeout(() => { if (attempt.current === mine) stopWaiting('Google sign-in did not finish. Try again.'); }, 4000); };
+    window.addEventListener('focus', back);
+    return () => { window.removeEventListener('focus', back); window.clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busy, phoneMode]);
   if (!isOpen) return null;
   const finish = () => { setUserDirectly({} as any); onClose(); };
   const failure = (value: unknown) => {
@@ -61,16 +85,19 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
     setError(code && messages[code] || 'Sign-in could not be completed. Please try again.');
   };
   const google = async () => {
-    if (busy) return; setBusy(true); setError('');
-    try { await signInWithPopup(auth, new GoogleAuthProvider()); finish(); }
-    catch (value) { failure(value); } finally { setBusy(false); }
+    if (busy) return; setPhoneMode(false); setBusy(true); setError('');
+    const mine = ++attempt.current;
+    try { await signInWithPopup(auth, new GoogleAuthProvider()); if (attempt.current === mine) finish(); }
+    catch (value) { if (attempt.current === mine) failure(value); }
+    finally { if (attempt.current === mine) setBusy(false); }
   };
   const submit = async (event: React.FormEvent) => {
     event.preventDefault(); if (busy) return; setBusy(true); setError('');
+    const mine = ++attempt.current;
     try {
       if (confirmation) {
         if (!/^\d{6}$/.test(code.trim())) { setError('Enter the six-digit SMS code.'); return; }
-        await confirmation.confirm(code.trim()); finish();
+        await confirmation.confirm(code.trim()); if (attempt.current === mine) finish();
       } else {
         if (!/^[1-9]\d{8}$/.test(phone)) {
           setError('Enter nine digits after +231, for example 770 400 338.');
@@ -79,13 +106,20 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
         const liberianPhone = `+231${phone}`;
         if (!container.current) throw new Error('Verification control unavailable');
         verifier.current?.clear();
-        verifier.current = new RecaptchaVerifier(auth, container.current, { size: 'normal' });
+        verifier.current = new RecaptchaVerifier(auth, container.current, {
+          size: 'normal',
+          'expired-callback': () => { if (attempt.current === mine) stopWaiting('The security check expired. Try again.'); },
+        });
         const result = await signInWithPhoneNumber(auth, liberianPhone, verifier.current);
+        if (attempt.current !== mine) return;
         setRequestedPhone(liberianPhone);
         setConfirmation(result);
       }
-    } catch (value) { failure(value); verifier.current?.clear(); verifier.current = null; }
-    finally { setBusy(false); }
+    } catch (value) {
+      if (attempt.current !== mine) return;
+      failure(value); verifier.current?.clear(); verifier.current = null;
+    }
+    finally { if (attempt.current === mine) setBusy(false); }
   };
   return <div
     className="a-backdrop"
@@ -93,12 +127,12 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
     role="dialog"
     aria-modal="true"
     aria-label="Sign in to Aura"
-    onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}
+    onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}
   >
     <form onSubmit={submit} className="a-dialog a-login-dialog">
       <header>
         <h2>Sign in to Aura</h2>
-        <button type="button" className="a-icon" onClick={onClose} disabled={busy} aria-label="Close">
+        <button type="button" className="a-icon" onClick={close} aria-label="Close">
           <X size={20} />
         </button>
       </header>
@@ -123,6 +157,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
           <button disabled={busy} className="a-button" style={{ width: '100%' }}>{busy ? 'Please wait…' : confirmation ? 'Verify code' : 'Send SMS code'}</button>
           {confirmation && <button type="button" disabled={busy} onClick={() => { setConfirmation(null); setRequestedPhone(''); setCode(''); }} className="a-button secondary" style={{ width: '100%' }}>Use a different number</button>}
         </>}
+        {busy && <button type="button" onClick={() => stopWaiting()} className="a-button secondary" style={{ width: '100%' }}>Cancel</button>}
         <p className="a-login-legal">Read our <a href="/terms" target="_blank" rel="noopener noreferrer">Terms &amp; Conditions</a> and <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</p>
         <div ref={container} />
         {error && <div role="alert" className="a-error" style={{ margin: 0 }}>{error}</div>}

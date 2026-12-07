@@ -1,0 +1,49 @@
+/* Business workspace "On sale" tab. */
+.a-on-sale { display: grid; gap: 22px; }
+.a-sale-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px; }
+.a-sale-head h2 { margin: 0 0 4px; }
+.a-sale-head p { margin: 0; color: var(--muted); }
+.a-sale-stats { display: flex; flex-wrap: wrap; gap: 8px; }
+.a-sale-stats span { padding: 7px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.a-sale-stats b { color: var(--ink); margin-right: 3px; }
+.a-sale-stats .warn { border-color: #f0b44c; background: rgba(240, 180, 76, .12); }
+.a-sale-empty { display: flex; align-items: center; gap: 12px; padding: 18px; border-radius: 18px; border: 1px dashed var(--line); color: var(--muted); }
+.a-sale-empty p { margin: 0; }
+.a-sale-empty strong { color: var(--ink); }
+.a-sale-section { display: grid; gap: 10px; }
+.a-sale-section > h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; }
+.a-sale-section > h3 span { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--mint, rgba(4, 135, 71, .1)); color: var(--green); }
+.a-sale-row { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); }
+.a-sale-row.ended, .a-sale-row.price_changed { border-color: #f0b44c; }
+.a-sale-photo { width: 72px; height: 72px; border-radius: 14px; object-fit: cover; }
+.a-sale-photo.small { width: 44px; height: 44px; border-radius: 10px; }
+.a-sale-body { min-width: 0; }
+.a-sale-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.a-sale-title h3 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.a-sale-badge { font-size: 11px; font-weight: 750; padding: 3px 8px; border-radius: 999px; background: rgba(4, 135, 71, .12); color: #048747; }
+.a-sale-badge.scheduled { background: rgba(2, 132, 199, .12); color: #0369a1; }
+.a-sale-badge.ended, .a-sale-badge.price_changed { background: rgba(240, 180, 76, .18); color: #a16207; }
+.a-sale-prices { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 2px; }
+.a-sale-prices strong { font-size: 16px; color: var(--ink); }
+.a-sale-prices s { color: var(--muted); font-size: 13px; }
+.a-sale-prices em { font-style: normal; font-size: 12px; font-weight: 750; color: #e03e2d; }
+.a-sale-note { margin: 0; font-size: 13px; color: var(--muted); }
+.a-sale-search { display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); max-width: 360px; }
+.a-sale-search input { border: 0; background: none; padding: 10px 0; flex: 1; font: inherit; color: inherit; outline: none; }
+.a-sale-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
+.a-sale-pick-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); }
+.a-sale-pick-row span { display: grid; min-width: 0; font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.a-sale-pick-row small { font-weight: 500; color: var(--muted); }
+.a-sale-pick-row .a-button, .a-sale-row .a-button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+@media (max-width: 560px) {
+  .a-sale-row { grid-template-columns: 56px minmax(0, 1fr); }
+  .a-sale-photo { width: 56px; height: 56px; }
+  .a-sale-row .a-button { grid-column: 1 / -1; justify-content: center; }
+  .a-sale-pick { grid-template-columns: 1fr; }
+}
+/* Dark theme: brighter badge text so the status reads at a glance. */
+.a-shell[data-theme="dark"] .a-sale-badge { color: #4ade80; background: rgba(74, 222, 128, .14); }
+.a-shell[data-theme="dark"] .a-sale-badge.scheduled { color: #7dd3fc; background: rgba(125, 211, 252, .14); }
+.a-shell[data-theme="dark"] .a-sale-badge.ended,
+.a-shell[data-theme="dark"] .a-sale-badge.price_changed { color: #fcd34d; background: rgba(252, 211, 77, .14); }
+.a-shell[data-theme="dark"] .a-sale-prices em { color: #f87171; }

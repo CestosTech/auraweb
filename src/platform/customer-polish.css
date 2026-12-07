@@ -31,3 +31,8 @@ html[data-theme="dark"] .a-receipt-total { border-top-color: rgba(255, 255, 255,
 .a-upcoming li span { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
 .a-upcoming li strong { display: block; }
 .a-site-footer .a-lang-switch { margin-left: auto; }
+/* Narrow screens: the footer wraps, so the switch gets its own centred row
+   instead of hugging the right edge. */
+@media (max-width: 820px) {
+  .a-site-footer .a-lang-switch { margin-inline: auto; }
+}

@@ -19,7 +19,7 @@ const SITE_NAME = "Aura Liberia";
 const DEFAULT_TITLE =
   "Aura Liberia — Food, Groceries, Homes, Motors, Events & Services";
 const DEFAULT_DESCRIPTION =
-  "Order food and groceries, explore homes, motors, lifestyle finds, local services, and community events across Monrovia and Liberia.";
+  "Order food and groceries, explore homes, motors, lifestyle finds, local services, and community events across Liberia.";
 const SUMMARY_LIMIT = 24;
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -60,7 +60,7 @@ export const SECTIONS: Record<string, Section> = {
     title: "Food delivery",
     heading: "Food delivery in Liberia",
     description:
-      "Order food, local dishes, and everyday essentials from kitchens across Monrovia and Liberia on Aura.",
+      "Order food, local dishes, and everyday essentials from kitchens across Liberia on Aura.",
     sources: [
       { url: catalog("restaurants"), href: (r) => `/food?kitchen=${r.id}` },
       { url: catalog("menu"), href: (r) => `/food?item=${r.id}` },
@@ -82,7 +82,7 @@ export const SECTIONS: Record<string, Section> = {
     title: "Homes & Real Estate",
     heading: "Homes & Real Estate",
     description:
-      "Browse apartments, houses, and commercial spaces for rent or sale across Monrovia and Liberia.",
+      "Browse apartments, houses, and commercial spaces for rent or sale across Liberia.",
     sources: [{ url: catalog("properties"), href: (r) => `/homes?item=${r.id}` }],
   },
   motors: {
@@ -135,7 +135,7 @@ export const SECTIONS: Record<string, Section> = {
     path: "/rides",
     title: "Rides",
     heading: "Rides",
-    description: "Book reliable rides across Monrovia and Liberia with upfront route estimates.",
+    description: "Book reliable rides across Liberia with upfront route estimates.",
   },
   terms: {
     path: "/terms",

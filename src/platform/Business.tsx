@@ -40,6 +40,8 @@ import { ScheduledNote } from "./CustomerPolish";
 import { TablesEditor } from "./Tables";
 import { businessShareUrl } from "./share";
 import { DeliveryFeesEditor } from "./Pricing";
+import { OnSaleManager, saleCount } from "./OnSale";
+import { Enquiries, ShopOrders, newRequestCount, useShopOrders } from "./ShopOrders";
 
 function BusinessShareButton({ kind, id }: { kind: string; id: string }) {
   const { toast } = usePlatform();
@@ -308,8 +310,8 @@ export function BusinessCenter({
             />
           </Field>
           <p>
-            New businesses start under review. Complete your profile next, then
-            an administrator can approve publication.
+            Complete your business profile next. Your business goes live as
+            soon as the profile is done.
           </p>
           <Notice error={error} />
           <Button disabled={busy || name.trim().length < 2} onClick={create}>
@@ -511,13 +513,17 @@ function CommerceWorkspace({
               <AvailabilityControl merchantId={id} merchant={data.restaurant} onChanged={dash.reload} />
             )}
             <div className="a-tabs">
-              {["orders", "menu", "riders", "team"].map((v) => (
+              {["orders", "menu", "sales", "riders", "team"].map((v) => (
                 <button
                   key={v}
                   className={tab === v ? "active" : ""}
                   onClick={() => setTab(v)}
                 >
-                  {v === "menu" ? (grocery ? "Products" : "Menu") : label(v)}
+                  {v === "menu"
+                    ? grocery ? "Products" : "Menu"
+                    : v === "sales"
+                      ? `On sale${saleCount(data.menu || []) ? ` (${saleCount(data.menu || [])})` : ""}`
+                      : label(v)}
                 </button>
               ))}
             </div>
@@ -599,6 +605,13 @@ function CommerceWorkspace({
                   />
                 )}
               </>
+            )}
+            {tab === "sales" && (
+              <OnSaleManager
+                items={data.menu || []}
+                canManage={!!data.canManage}
+                onManage={setPromotion}
+              />
             )}
             {tab === "riders" && (
               <>
@@ -798,6 +811,31 @@ function CommerceWorkspace({
   );
 }
 
+// Opens a chat with the customer of an order (one thread per business and customer).
+export function MessageCustomerButton({ orderId }: { orderId: string }) {
+  const { toast } = usePlatform();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      secondary
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          const r = await command<Row>(`/v1/orders/${orderId}/conversation`, {});
+          go(`/messages/${r.conversation.id}`);
+        } catch (e) {
+          toast(friendly(e));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <MessageCircle size={16} />
+      Message customer
+    </Button>
+  );
+}
 export function MerchantOrder({
   order: o,
   drivers,
@@ -954,6 +992,12 @@ export function MerchantOrder({
         )}
       <div className="a-order-actions">
         <PrintTicketButton orderId={o.id} />
+        <MessageCustomerButton orderId={o.id} />
+        {o.customerPhone && (
+          <a className="a-button secondary" href={`tel:${o.customerPhone}`}>
+            Call customer
+          </a>
+        )}
         {next.map((v: string) => (
           <Button key={v} disabled={busy} onClick={() => update(v)}>
             {v === "preparing" && !grocery
@@ -1096,7 +1140,13 @@ function ListingWorkspace({
     [promotion, setPromotion] = useState<Row | null>(null),
     [editProfile, setEditProfile] = useState(false),
     [query, setQuery] = useState(""),
-    [filter, setFilter] = useState("all");
+    [filter, setFilter] = useState("all"),
+    shop = kind === "lifestyle",
+    // Shops start on their orders; homes and motors start on their listings.
+    [tab, setTab] = useState(shop ? "orders" : "listings"),
+    orders = useShopOrders(shop ? id : null),
+    [orderDetail, setOrderDetail] = useState<string | null>(null);
+  const fresh = newRequestCount(orders.data?.requests || []);
   const asked = useRef(false),
     createAsked = useRef(false),
     profileCompleted = useRef(!initialProfile);
@@ -1123,6 +1173,7 @@ function ListingWorkspace({
     .filter(
       (p: Row) =>
         (filter === "all" ||
+          filter === "on_sale" ||
           (filter === "published" ? p.published : !p.published)) &&
         nameOf(p).toLowerCase().includes(query.toLowerCase()),
     );
@@ -1171,6 +1222,35 @@ function ListingWorkspace({
         </div>
       )}
       <Notice error={list.error || profile.error} retry={list.reload} />
+      <div className="a-tabs">
+        {(shop ? ["orders", "listings"] : ["listings", "enquiries"]).map((v) => (
+          <button key={v} className={tab === v ? "active" : ""} onClick={() => setTab(v)}>
+            {v === "orders"
+              ? `Orders${fresh ? ` (${fresh} new)` : ""}`
+              : v === "enquiries"
+                ? "Enquiries"
+                : shop
+                  ? "Products"
+                  : "Listings"}
+          </button>
+        ))}
+      </div>
+      {tab === "orders" && (
+        <ShopOrders
+          remote={orders}
+          renderLiveOrder={(o, reload) => (
+            <MerchantOrder
+              order={o}
+              drivers={[]}
+              merchantId={id}
+              onUpdated={reload}
+              onDetails={() => setOrderDetail(o.id)}
+            />
+          )}
+        />
+      )}
+      {tab === "enquiries" && <Enquiries kind={kind} listings={(list.data?.listings || []).filter((p: Row) => p.workspaceId === id)} />}
+      {tab === "listings" && <>
       <div className="a-catalog-top">
         <input
           placeholder="Search your listings"
@@ -1189,17 +1269,22 @@ function ListingWorkspace({
         </Button>
       </div>
       <div className="a-chips">
-        {["all", "published", "drafts"].map((v) => (
+        {["all", "published", "drafts", "on_sale"].map((v) => (
           <button
             key={v}
             className={filter === v ? "active" : ""}
             onClick={() => setFilter(v)}
           >
-            {label(v)}
+            {v === "on_sale"
+              ? `On sale${saleCount(rows) ? ` (${saleCount(rows)})` : ""}`
+              : label(v)}
           </button>
         ))}
       </div>
-      <div className="a-grid">
+      {filter === "on_sale" && (
+        <OnSaleManager items={rows} canManage onManage={setPromotion} />
+      )}
+      <div className="a-grid" style={filter === "on_sale" ? { display: "none" } : undefined}>
         {rows.map((p: Row) => (
           <article className="a-card" key={p.id}>
             <Photo
@@ -1223,14 +1308,16 @@ function ListingWorkspace({
           </article>
         ))}
       </div>
-      {!rows.length && !list.loading && (
+      {!rows.length && !list.loading && filter !== "on_sale" && (
         <Empty title="Room for your next great listing">
           <p>
-            Create a listing with photos and a video, then publish after your
-            business is approved.
+            Create a listing with photos and a video, then publish it for
+            customers to see.
           </p>
         </Empty>
       )}
+      </>}
+      {orderDetail && <OrderDetail id={orderDetail} onClose={() => setOrderDetail(null)} printable />}
       {editProfile && (
         <BusinessProfile
           association={association}

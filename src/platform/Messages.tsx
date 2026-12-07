@@ -15,6 +15,11 @@ import { usePlatform, go } from "./context";
 import { useRemote, friendly } from "./hooks";
 import { Row, money, label } from "./model";
 import { Button, Dialog, Photo, Empty, Notice, Busy } from "./ui";
+import { OrderRequestStatus } from "./ShopOrders";
+
+// A business sees the customer's name on chats it opened about an order.
+const chatName = (c: Row | undefined, uid?: string) =>
+  c?.kind === "order" && c.customerUid !== uid ? c.customerName || "Customer" : c?.title;
 export async function putFile(
   url: string,
   file: Blob,
@@ -131,7 +136,7 @@ export function Inbox({ initialId }: { initialId?: string }) {
                 }}
               >
                 <div className="a-row between">
-                  <strong>{c.title}</strong>
+                  <strong>{chatName(c, user?.uid)}</strong>
                   {c.unread && <span className="a-badge">New</span>}
                 </div>
                 <small>{c.lastMessage || "Start a conversation"}</small>
@@ -149,8 +154,7 @@ export function Inbox({ initialId }: { initialId?: string }) {
             key={id}
             id={id}
             title={
-              (inbox.data?.conversations || []).find((c: Row) => c.id === id)
-                ?.title || "Conversation"
+              chatName((inbox.data?.conversations || []).find((c: Row) => c.id === id), user?.uid) || "Conversation"
             }
             support={(inbox.data?.conversations || []).find((c: Row) => c.id === id)?.kind === 'support'}
             onBack={() => {
@@ -495,6 +499,12 @@ function Conversation({
                   <strong>
                     Total {money(m.orderRequest.totalMinor / 100)}
                   </strong>
+                  <OrderRequestStatus
+                    key={m.orderRequest.status}
+                    reference={m.orderRequest.reference}
+                    status={m.orderRequest.status || "requested"}
+                    mine={m.senderId === user?.uid}
+                  />
                 </div>
               )}
               {m.text && (

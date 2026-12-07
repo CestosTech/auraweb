@@ -5,7 +5,7 @@ export const DEFAULT_SITE_ORIGIN = "https://auraliberia.com";
 export const DEFAULT_TITLE =
   "Aura Liberia — Food, Groceries, Homes, Motors, Events & Services";
 export const DEFAULT_DESCRIPTION =
-  "Order food and groceries, explore homes, motors, lifestyle finds, local services, and community events across Monrovia and Liberia with Lonestar MTN MoMo, Orange Money, or Cash on Delivery.";
+  "Order food and groceries, explore homes, motors, lifestyle finds, local services, and community events across Liberia with Lonestar MTN MoMo, Orange Money, or Cash on Delivery.";
 export const DEFAULT_OG_IMAGE = "/aura-icon-512.png";
 
 export type SeoConfig = {
