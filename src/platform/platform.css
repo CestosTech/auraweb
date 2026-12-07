@@ -2340,6 +2340,7 @@ html[data-theme="dark"] .a-dialog .a-gallery.is-contain {
 .a-site-footer {
   padding: 28px 24px calc(88px + env(safe-area-inset-bottom));
   display: flex;
+  align-items: center;
   justify-content: center;
   gap: 24px;
   border-top: 1px solid #e3e9e4;
@@ -2480,6 +2481,7 @@ a:focus-visible {
 }
 .a-legal-links {
   display: flex;
+  align-items: center;
   gap: 18px;
   flex-wrap: wrap;
   font-size: 12px;
