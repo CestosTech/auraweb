@@ -47,3 +47,41 @@
 .a-shell[data-theme="dark"] .a-sale-badge.ended,
 .a-shell[data-theme="dark"] .a-sale-badge.price_changed { color: #fcd34d; background: rgba(252, 211, 77, .14); }
 .a-shell[data-theme="dark"] .a-sale-prices em { color: #f87171; }
+
+/* Product editor: tap-to-add size and colour suggestions. */
+.a-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: -6px 0 18px;
+}
+.a-suggest-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.a-suggest-badge:hover {
+  border-color: var(--green);
+}
+.a-suggest-badge.active {
+  background: color-mix(in srgb, var(--green) 12%, var(--surface));
+  border-color: var(--green);
+  color: color-mix(in srgb, var(--green) 85%, var(--ink));
+}
+.a-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
+  flex: none;
+}

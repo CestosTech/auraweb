@@ -308,3 +308,23 @@ export const ShoeIcon = ({ size = 20 }: { size?: number }) => (
     <path d="M3 16h18M9 10l3 1m-1 1 3 1" />
   </svg>
 );
+
+// A woman's head with long hair, for Beauty.
+export const BeautyIcon = ({ size = 20 }: { size?: number }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.7"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M7.2 19.2c-1.7-.9-2.5-3-2.2-5.2.2-1.3-.2-2.2-.1-3.5a7.1 7.1 0 0 1 14.2 0c.1 1.3-.3 2.2-.1 3.5.3 2.2-.5 4.3-2.2 5.2" />
+    <ellipse cx="12" cy="11.2" rx="3.6" ry="4.4" />
+    <path d="M8.4 9.6c2-.2 3.7-1.3 4.6-3.2.7 1.5 1.7 2.6 2.6 3" />
+    <path d="M6 22c1.5-1.9 3.6-2.8 6-2.8s4.5.9 6 2.8" />
+  </svg>
+);

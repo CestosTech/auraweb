@@ -1,8 +1,8 @@
 /* Empty sections that invite people to list or to invite someone who should.
-   --grow is the section colour, set inline by GrowEmpty. */
+   All sections share the Aura green so empty pages look consistent. */
 .a-grow {
-  --grow-tint: color-mix(in srgb, var(--grow, var(--green)) 11%, transparent);
-  --grow-ink: color-mix(in srgb, var(--grow, var(--green)) 88%, var(--ink));
+  --grow-tint: color-mix(in srgb, var(--green) 11%, transparent);
+  --grow-ink: color-mix(in srgb, var(--green) 88%, var(--ink));
   display: flex;
   flex-direction: column;
   align-items: center;

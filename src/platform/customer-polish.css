@@ -36,3 +36,17 @@ html[data-theme="dark"] .a-receipt-total { border-top-color: rgba(255, 255, 255,
 @media (max-width: 820px) {
   .a-site-footer .a-lang-switch { margin-inline: auto; }
 }
+
+/* Shopping departments: an icon beside each name. */
+.a-chips button.a-dept-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.a-chips button.a-dept-chip svg {
+  flex: none;
+  color: var(--green);
+}
+.a-chips button.a-dept-chip.active svg {
+  color: currentColor;
+}

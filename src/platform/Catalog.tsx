@@ -25,6 +25,10 @@ import {
   RefreshCw,
   ChevronRight,
   X,
+  LayoutGrid,
+  WashingMachine,
+  Watch,
+  Sofa,
 } from "lucide-react";
 import { command } from "../utils/commandApi";
 import { useAuth } from "../context/AuthContext";
@@ -55,6 +59,7 @@ import {
   Busy,
   GridSkeleton,
   ShoeIcon,
+  BeautyIcon,
 } from "./ui";
 import { Gallery } from "./Gallery";
 import { CartSheet } from "./Commerce";
@@ -679,24 +684,25 @@ export function Catalog({ kind }: { kind: Kind }) {
                 </div>
                 {kind === "lifestyle" && (
                   <div className="a-chips" aria-label="Shopping departments">
-                    {[
-                      ["", "All"],
-                      ["electronics", "Electronics"],
-                      ["fashion", "Fashion"],
-                      ["shoes", "Shoes"],
-                      ["beauty", "Beauty"],
-                      ["appliances", "Appliances"],
-                      ["accessories", "Accessories"],
-                      ["furniture", "Furniture"],
-                    ].map(([value, title]) => (
+                    {([
+                      ["", "All", LayoutGrid],
+                      ["electronics", "Electronics", Smartphone],
+                      ["fashion", "Fashion", Shirt],
+                      ["shoes", "Shoes", ShoeIcon],
+                      ["beauty", "Beauty", BeautyIcon],
+                      ["appliances", "Appliances", WashingMachine],
+                      ["accessories", "Accessories", Watch],
+                      ["furniture", "Furniture", Sofa],
+                    ] as const).map(([value, title, Icon]) => (
                       <button
                         key={value}
-                        className={department === value ? "active" : ""}
+                        className={`a-dept-chip${department === value ? " active" : ""}`}
                         onClick={() => {
                           setDepartment(value);
                           setCategory("");
                         }}
                       >
+                        <Icon size={16} aria-hidden="true" />
                         {title}
                       </button>
                     ))}

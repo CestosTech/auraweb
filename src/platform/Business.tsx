@@ -1832,6 +1832,90 @@ function BusinessProfile({
   );
 }
 
+// Shopping item conditions, stored as the words customers see.
+export const CONDITIONS = ["New", "Slightly used", "Old", "Some damages"];
+const SWATCHES: Record<string, string> = {
+  Black: "#111827", White: "#ffffff", Grey: "#9ca3af", Silver: "#c0c4cc", Gold: "#d4a72c",
+  Red: "#dc2626", Blue: "#2563eb", Navy: "#1e3a8a", Green: "#16a34a", Yellow: "#facc15",
+  Pink: "#ec4899", Purple: "#9333ea", Orange: "#f97316", Brown: "#8b5a2b", Beige: "#e8d8b8",
+  Tan: "#c8a27a", Wood: "#a0703c", Cream: "#f5ecd7", Nude: "#e3bc9a",
+};
+// Suggested sizes and colours for each department (kids get their own sizes).
+export function sizeSuggestions(department: string, audience: string) {
+  const kids = audience === "kids";
+  switch (department) {
+    case "fashion":
+      return kids ? ["0-6M", "6-12M", "1-2Y", "3-4Y", "5-6Y", "7-8Y", "9-10Y", "11-12Y"] : ["XS", "S", "M", "L", "XL", "XXL", "3XL"];
+    case "shoes":
+      return kids ? ["24", "26", "28", "30", "32", "34", "35"] : ["37", "38", "39", "40", "41", "42", "43", "44", "45", "46"];
+    case "electronics":
+      return ["64GB", "128GB", "256GB", "512GB", "1TB"];
+    case "beauty":
+      return ["30ml", "50ml", "100ml", "200ml", "500ml"];
+    case "appliances":
+      return ["Small", "Medium", "Large", "1 burner", "2 burner", "4 burner"];
+    case "accessories":
+      return ["One size", "Small", "Medium", "Large"];
+    case "furniture":
+      return ["1 seater", "2 seater", "3 seater", "Single", "Double", "Queen", "King"];
+    default:
+      return ["Small", "Medium", "Large"];
+  }
+}
+export function colourSuggestions(department: string) {
+  switch (department) {
+    case "electronics":
+      return ["Black", "White", "Silver", "Gold", "Blue", "Grey"];
+    case "beauty":
+      return ["Nude", "Red", "Pink", "Brown", "Black", "Gold"];
+    case "appliances":
+      return ["White", "Black", "Silver", "Grey", "Red"];
+    case "accessories":
+      return ["Black", "Brown", "Tan", "Gold", "Silver", "White"];
+    case "furniture":
+      return ["Black", "Brown", "Grey", "Beige", "Cream", "White", "Wood"];
+    case "shoes":
+      return ["Black", "White", "Brown", "Tan", "Blue", "Red", "Grey"];
+    default:
+      return ["Black", "White", "Red", "Blue", "Navy", "Green", "Yellow", "Pink", "Purple", "Brown", "Beige", "Grey"];
+  }
+}
+const splitList = (text: string) => text.split(",").map((v) => v.trim()).filter(Boolean);
+// Tap a badge to add or remove it from the comma-separated list.
+export function SuggestionBadges({
+  label,
+  options,
+  text,
+  onChange,
+  swatches = false,
+}: {
+  label: string;
+  options: string[];
+  text: string;
+  onChange: (text: string) => void;
+  swatches?: boolean;
+}) {
+  const chosen = splitList(text);
+  const has = (o: string) => chosen.some((c) => c.toLowerCase() === o.toLowerCase());
+  return (
+    <div className="a-suggest" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button
+          key={o}
+          type="button"
+          className={`a-suggest-badge${has(o) ? " active" : ""}`}
+          aria-pressed={has(o)}
+          onClick={() =>
+            onChange((has(o) ? chosen.filter((c) => c.toLowerCase() !== o.toLowerCase()) : [...chosen, o]).join(", "))
+          }
+        >
+          {swatches && SWATCHES[o] && <span className="a-swatch" style={{ background: SWATCHES[o] }} aria-hidden="true" />}
+          {o}
+        </button>
+      ))}
+    </div>
+  );
+}
 function ItemEditor({
   association,
   item,
@@ -2297,26 +2381,56 @@ function ItemEditor({
             {kind === "lifestyle" && (
               <>
                 {input("brand", "Brand")}
-                {input("condition", "Condition")}
+                <Select
+                  label="Condition"
+                  value={data.condition || ""}
+                  onChange={(v) => patch({ condition: v })}
+                  options={[
+                    ...CONDITIONS,
+                    // Keep an older free-text condition selectable.
+                    ...(data.condition && !CONDITIONS.includes(data.condition) ? [data.condition] : []),
+                  ]}
+                />
                 {input("inventoryCount", "Available stock", "number")}
                 <Field label="Sizes (separate with commas)">
                   <input
                     value={sizesText}
+                    placeholder="Tap the suggestions below or type your own"
                     onChange={(e) => {
                       setSizesText(e.target.value);
                       key.current = crypto.randomUUID();
                     }}
                   />
                 </Field>
+                <SuggestionBadges
+                  label="Suggested sizes"
+                  options={sizeSuggestions(data.department, data.audience)}
+                  text={sizesText}
+                  onChange={(t) => {
+                    setSizesText(t);
+                    key.current = crypto.randomUUID();
+                  }}
+                />
                 <Field label="Colours (separate with commas)">
                   <input
                     value={colorsText}
+                    placeholder="Tap the suggestions below or type your own"
                     onChange={(e) => {
                       setColorsText(e.target.value);
                       key.current = crypto.randomUUID();
                     }}
                   />
                 </Field>
+                <SuggestionBadges
+                  label="Suggested colours"
+                  options={colourSuggestions(data.department)}
+                  text={colorsText}
+                  swatches
+                  onChange={(t) => {
+                    setColorsText(t);
+                    key.current = crypto.randomUUID();
+                  }}
+                />
               </>
             )}
           </div>
