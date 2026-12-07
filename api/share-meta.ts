@@ -50,12 +50,20 @@ const catalog = (collection: string) => `/v1/catalog/${collection}`;
 export const SECTIONS: Record<string, Section> = {
   home: {
     path: "/",
-    heading: "Food delivery and local shopping in Liberia",
+    heading: "Shop local in Liberia",
+    description:
+      "Shop electronics, phones, fashion, beauty and home goods from local sellers, plus food, groceries, homes and services across Liberia.",
+    sources: [{ url: catalog("lifestyle_items"), href: (r) => `/lifestyle?item=${r.id}` }],
+  },
+  food: {
+    path: "/food",
+    title: "Food delivery",
+    heading: "Food delivery in Liberia",
     description:
       "Order food, local dishes, and everyday essentials from kitchens across Monrovia and Liberia on Aura.",
     sources: [
-      { url: catalog("restaurants"), href: (r) => `/?kitchen=${r.id}` },
-      { url: catalog("menu"), href: (r) => `/?item=${r.id}` },
+      { url: catalog("restaurants"), href: (r) => `/food?kitchen=${r.id}` },
+      { url: catalog("menu"), href: (r) => `/food?item=${r.id}` },
     ],
   },
   groceries: {
@@ -146,7 +154,6 @@ export const SECTIONS: Record<string, Section> = {
 /** Old or alternative names that show the same page. */
 const ALIASES: Record<string, string> = {
   "": "home",
-  food: "home",
   supermarket: "groceries",
   "real-estate": "homes",
   "terms-and-conditions": "terms",
@@ -155,7 +162,7 @@ const ALIASES: Record<string, string> = {
 
 /** Kind of listing behind each section's ?item= link. */
 const ITEM_KIND: Record<string, string> = {
-  home: "food",
+  food: "food",
   groceries: "grocery",
   homes: "property",
   motors: "motor",
@@ -170,9 +177,9 @@ const ITEM_CATALOG: Record<string, string> = {
 };
 
 const NAV_LINKS: Link[] = [
-  { href: "/", label: "Food" },
+  { href: "/", label: "Shopping" },
+  { href: "/food", label: "Food" },
   { href: "/groceries", label: "Groceries" },
-  { href: "/lifestyle", label: "Shopping" },
   { href: "/homes", label: "Homes" },
   { href: "/motors", label: "Motors" },
   { href: "/services", label: "Services" },
@@ -559,7 +566,9 @@ export async function buildPage(
   const fetcher = opts.fetcher || defaultFetcher;
   const { apiBase, origin } = opts;
   const raw = String(req.route ?? "").toLowerCase();
-  const key = ALIASES[raw] ?? raw;
+  // Food used to be the home page: old /?item= and /?kitchen= links are food.
+  const key =
+    raw === "" && (req.item || req.kitchen) ? "food" : (ALIASES[raw] ?? raw);
   const section = Object.hasOwn(SECTIONS, key) ? SECTIONS[key] : undefined;
   if (!section) return notFoundPage(origin);
 
@@ -569,7 +578,7 @@ export async function buildPage(
   if (["events", "community", "live"].includes(key)) {
     if ((id = valid(req.id))) param = "path";
   } else if ((ITEM_KIND[key] || key === "services") && (id = valid(req.item))) param = "item";
-  else if (key === "home" && (id = valid(req.kitchen))) param = "kitchen";
+  else if (key === "food" && (id = valid(req.kitchen))) param = "kitchen";
   else if (key === "groceries" && (id = valid(req.business))) param = "business";
 
   if (param) {

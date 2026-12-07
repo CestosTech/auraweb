@@ -73,9 +73,10 @@ import { Key, useT } from "./i18n";
 const nav: [string, Key][] = [
   ["/events", "nav.events"],
   ["/community", "nav.community"],
-  ["/", "nav.food"],
+  // Shopping is the home page for now; food lives at /food.
+  ["/", "nav.shopping"],
+  ["/food", "nav.food"],
   ["/groceries", "nav.groceries"],
-  ["/lifestyle", "nav.shopping"],
   ["/homes", "nav.homes"],
   ["/motors", "nav.motors"],
   ["/services", "nav.services"],
@@ -254,8 +255,12 @@ function Shell() {
   };
   const navRef = useRef<HTMLElement>(null);
   const rawPath = normalizePath(url.split("?")[0]),
-    path =
-      rawPath === "/real-estate"
+    // Food used to be the home page: old links such as /?item=… and
+    // /?kitchen=… still open the dish or kitchen, now under /food.
+    legacyFood = rawPath === "/" && /[?&](item|kitchen|restaurant)=/.test(url),
+    path = legacyFood
+      ? "/food"
+      : rawPath === "/real-estate"
         ? "/homes"
         : rawPath === "/supermarket"
           ? "/groceries"
@@ -275,6 +280,11 @@ function Shell() {
     unknownRoute = !isKnownPath(path);
   const routeSeoMap: Record<string, { title?: string; description: string }> = {
     "": {
+      description:
+        "Shop electronics, phones, fashion, beauty and home goods from local sellers, plus food, groceries, homes and services across Liberia.",
+    },
+    food: {
+      title: "Food delivery",
       description:
         "Order food, local dishes, and everyday essentials from kitchens across Monrovia and Liberia on Aura.",
     },
@@ -326,6 +336,10 @@ function Shell() {
   };
   const routeKey = parts[0] || "";
   useEffect(() => {
+    if (legacyFood)
+      history.replaceState(history.state, "", "/food" + url.slice(url.indexOf("?")));
+  }, [legacyFood, url]);
+  useEffect(() => {
     const centerActiveNav = () => {
       const navEl = navRef.current;
       const active = navEl?.querySelector<HTMLElement>("button.active");
@@ -346,14 +360,16 @@ function Shell() {
   }, [routeKey]);
   useProductAnalytics(routeKey, user?.uid);
   const appScope =
-    routeKey === "" || routeKey === "food" || routeKey === "dine"
+    routeKey === "food" || routeKey === "dine"
       ? "food"
-      : routeKey;
+      : routeKey === ""
+        ? "lifestyle"
+        : routeKey;
   const routeMeta = routeSeoMap[routeKey];
   const hasDetailChild =
     ((routeKey === "events" || routeKey === "community" || routeKey === "live") &&
       Boolean(parts[1])) ||
-    (["", "groceries", "homes", "motors", "lifestyle", "services"].includes(
+    (["", "food", "groceries", "homes", "motors", "lifestyle", "services"].includes(
       routeKey,
     ) &&
       new URLSearchParams(url.split("?")[1] || "").has("item")) ||
@@ -441,16 +457,17 @@ function Shell() {
   else
     page = (
       <Catalog
-        key={parts[0] || "food"}
+        key={parts[0] || "lifestyle"}
         kind={
           (
             {
+              food: "food",
               groceries: "grocery",
               homes: "property",
               motors: "motor",
               lifestyle: "lifestyle",
             } as Record<string, Kind>
-          )[parts[0]] || "food"
+          )[parts[0]] || "lifestyle"
         }
       />
     );
@@ -488,7 +505,7 @@ function Shell() {
             {nav.map(([href, titleKey]) => {
               const active =
                 href === "/"
-                  ? routeKey === "" || routeKey === "food"
+                  ? routeKey === "" || routeKey === "lifestyle"
                   : path === href ||
                     path.startsWith(`${href}/`) ||
                     (href === "/homes" && routeKey === "real-estate") ||

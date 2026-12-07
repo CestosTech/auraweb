@@ -39,9 +39,9 @@ export const SOURCES: {
   href: (row: Row) => string;
   priority: string;
 }[] = [
-  { url: "/v1/catalog/restaurants", cursor: "pageToken", next: "nextPageToken", href: (r) => `/?kitchen=${r.id}`, priority: "0.8" },
+  { url: "/v1/catalog/restaurants", cursor: "pageToken", next: "nextPageToken", href: (r) => `/food?kitchen=${r.id}`, priority: "0.8" },
   { url: "/v1/catalog/supermarkets", cursor: "pageToken", next: "nextPageToken", href: (r) => `/groceries?business=${r.id}`, priority: "0.8" },
-  { url: "/v1/catalog/menu", cursor: "pageToken", next: "nextPageToken", href: (r) => `/?item=${r.id}`, priority: "0.6" },
+  { url: "/v1/catalog/menu", cursor: "pageToken", next: "nextPageToken", href: (r) => `/food?item=${r.id}`, priority: "0.6" },
   { url: "/v1/catalog/supermarket_items", cursor: "pageToken", next: "nextPageToken", href: (r) => `/groceries?item=${r.id}`, priority: "0.5" },
   { url: "/v1/catalog/properties", cursor: "pageToken", next: "nextPageToken", href: (r) => `/homes?item=${r.id}`, priority: "0.7" },
   { url: "/v1/catalog/motor_listings", cursor: "pageToken", next: "nextPageToken", href: (r) => `/motors?item=${r.id}`, priority: "0.7" },

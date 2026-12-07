@@ -446,6 +446,7 @@ it("a guest checkout resumes after verified login rather than showing an unauthe
     "aura_shared_cart",
     JSON.stringify([{ kind: "food", item, quantity: 1 }]),
   );
+  history.replaceState({}, "", "/food");
   const root = render(<WebPlatform />);
   await userEvent.click(
     await screen.findByRole("button", { name: /^Basket\s*1$/ }),

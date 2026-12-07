@@ -83,21 +83,31 @@ describe("route lists stay in step", () => {
 });
 
 describe("server-rendered public pages", () => {
-  it("home page lists kitchens and dishes as links with WebSite search markup", async () => {
+  it("food page lists kitchens and dishes as links", async () => {
     const fetcher = api({
       "/v1/catalog/restaurants": { items: [{ id: "k1", name: "Mama's Kitchen" }, { id: "qa", name: "QA", qaOnly: true }] },
+      "/v1/catalog/menu": { items: [{ id: "d1", name: "Jollof <rice>" }] },
+    });
+    const page = await buildPage({ route: "food" }, opts(fetcher));
+    expect(page.canonical).toBe(`${ORIGIN}/food`);
+    expect(page.links).toEqual([
+      { href: "/food?kitchen=k1", label: "Mama's Kitchen" },
+      { href: "/food?item=d1", label: "Jollof <rice>" },
+    ]);
+    expect(renderHtml(TEMPLATE, page)).toContain('<a href="/food?kitchen=k1">Mama&#39;s Kitchen</a>');
+  });
+
+  it("home page is Shopping and lists shopping items with WebSite search markup", async () => {
+    const fetcher = api({
+      "/v1/catalog/lifestyle_items": { items: [{ id: "s1", name: "Kente bag" }] },
       "/v1/catalog/menu": { items: [{ id: "d1", name: "Jollof <rice>" }] },
     });
     const page = await buildPage({ route: "home" }, opts(fetcher));
     expect(page.status).toBe(200);
     expect(page.canonical).toBe(`${ORIGIN}/`);
-    expect(page.links).toEqual([
-      { href: "/?kitchen=k1", label: "Mama's Kitchen" },
-      { href: "/?item=d1", label: "Jollof <rice>" },
-    ]);
+    expect(page.links).toEqual([{ href: "/lifestyle?item=s1", label: "Kente bag" }]);
     const html = renderHtml(TEMPLATE, page);
-    expect(html).toContain('<a href="/?kitchen=k1">Mama&#39;s Kitchen</a>');
-    expect(html).toContain("Jollof &lt;rice&gt;");
+    expect(html).toContain('<a href="/lifestyle?item=s1">Kente bag</a>');
     expect(html).not.toContain("Old title");
     expect(html.match(/<title>/g)).toHaveLength(1);
     expect(html.match(/rel="canonical"/g)).toHaveLength(1);
@@ -150,7 +160,8 @@ describe("server-rendered public pages", () => {
       },
     });
     const page = await buildPage({ route: "", kitchen: "k9" }, opts(fetcher));
-    expect(page.canonical).toBe(`${ORIGIN}/?kitchen=k9`);
+    // Old home-page kitchen links now belong to /food.
+    expect(page.canonical).toBe(`${ORIGIN}/food?kitchen=k9`);
     expect(page.heading).toBe("Sinkor Grill");
     const [ld] = ldOf(renderHtml(TEMPLATE, page));
     expect(ld).toMatchObject({
@@ -247,7 +258,7 @@ describe("dynamic sitemap", () => {
     const xml = await buildSitemap({ apiBase: API, origin: ORIGIN, fetcher });
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
     for (const p of STATIC_PAGES) expect(xml).toContain(`<loc>${ORIGIN}${p.path}</loc>`);
-    expect(xml).toContain(`<loc>${ORIGIN}/?kitchen=k1</loc>`);
+    expect(xml).toContain(`<loc>${ORIGIN}/food?kitchen=k1</loc>`);
     expect(xml).not.toContain("k2");
     expect(xml).toContain(`<loc>${ORIGIN}/homes?item=p1</loc><lastmod>2026-11-01</lastmod>`);
     expect(xml).toContain(`<loc>${ORIGIN}/events/e1</loc>`);

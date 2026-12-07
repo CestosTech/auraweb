@@ -3,7 +3,7 @@
 // this list (serverless functions cannot import app code);
 // tests/api/pages.test.ts checks that all three agree.
 export const SPA_ROUTES = [
-  "", // home (food)
+  "", // home (shopping)
   "food",
   "groceries",
   "supermarket", // old name for groceries

@@ -340,8 +340,11 @@ describe("offline banner", () => {
 describe("English and French", () => {
   it("switches the app to French from the footer, saves it and sets the page language", async () => {
     fixture.command.mockImplementation(async () => ({ items: [], orders: [], notifications: [], conversations: [] }));
+    history.replaceState({}, "", "/food");
     render(<WebPlatform />);
     const nav = await screen.findByRole("navigation", { name: "Main apps" });
+    // Shopping is the home page and comes before Food and Groceries.
+    expect(within(nav).getAllByRole("button").map((b) => b.textContent).slice(2, 5)).toEqual(["Shopping", "Food", "Groceries"]);
     expect(within(nav).getByRole("button", { name: "Groceries" })).toBeTruthy();
     // Icon-only header buttons have names.
     for (const name of ["Saved items", "Messages", "Notifications", "Business workspace", "Account"])
