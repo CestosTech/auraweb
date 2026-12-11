@@ -432,6 +432,11 @@ export function Social({
             s.kind === (events ? "event" : "community") && s.id === r.id,
         )),
   );
+  // Nothing posted at all: Explore is just the invitation card, without search,
+  // filter, category or create controls (the card has its own create button).
+  const nothingYet =
+    tab === "Explore" && !feed.loading && !feed.error && !next &&
+    !(feed.data?.items || []).length && !extra.length;
   return (
     <section className="a-page">
       <div className="a-row between" style={{ gap: 12, flexWrap: "wrap" }}>
@@ -461,7 +466,7 @@ export function Social({
             ),
           )}
         </div>
-        <button
+        {!nothingYet && <button
           className="a-create-plus"
           aria-label={events ? "Create event" : "Create post"}
           title={events ? "Create event" : "Create post"}
@@ -471,8 +476,9 @@ export function Social({
           }}
         >
           <Plus size={20} />
-        </button>
+        </button>}
       </div>
+      {!nothingYet && <>
       <div className="a-catalog-top">
         <div className="a-search">
           <Search size={20} />
@@ -523,6 +529,7 @@ export function Social({
           ))}
         </div>
       )}
+      </>}
       <Notice error={feed.error} retry={feed.reload} />
       {feed.loading ? (
         <GridSkeleton count={6} />

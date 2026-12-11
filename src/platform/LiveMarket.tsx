@@ -47,14 +47,17 @@ export function LiveMarket({ id }: { id?: string }) {
           <br />
           Live connections.
         </h1>
-        <Button
-          onClick={async () => {
-            if (await requireLogin()) setStudio(true);
-          }}
-        >
-          <Video size={18} />
-          Go live
-        </Button>
+        {/* With no lives yet the invitation card below has its own Go live button. */}
+        {(feed.loading || (feed.data?.sessions || []).length > 0) && (
+          <Button
+            onClick={async () => {
+              if (await requireLogin()) setStudio(true);
+            }}
+          >
+            <Video size={18} />
+            Go live
+          </Button>
+        )}
       </div>
       <p>Meet local merchants. See the products. Ask your questions.</p>
       {(mine.data?.sessions || [])

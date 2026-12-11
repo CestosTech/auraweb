@@ -406,6 +406,10 @@ export function Catalog({ kind }: { kind: Kind }) {
   const growKind = PORTAL_KIND[kind];
   const sectionEmpty =
     !items.length && !cursor && !feed.loading && !error && !feed.error;
+  // With nothing listed and no shops to show, the page is just the invitation
+  // card: no search, create, filter or category controls around it.
+  const nothingYet =
+    sectionEmpty && !shopRows.length && !shops.loading && !shops.error && tab !== "saved";
   // Customers searching food, groceries or shopping see grouped results.
   const searching =
     !!searchText && tab === "shopping" && ["food", "grocery", "lifestyle"].includes(kind);
@@ -637,7 +641,7 @@ export function Catalog({ kind }: { kind: Kind }) {
               !searching &&
               salesRow.length > 0 &&
               row(salesRow, tr("home.sale"), tr("home.saleEyebrow"))}
-            {tab !== "saved" && (
+            {tab !== "saved" && !nothingYet && (
               <>
                 <div className="a-catalog-top">
                   <div className="a-search" role="search">

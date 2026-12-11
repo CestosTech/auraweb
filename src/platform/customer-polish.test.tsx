@@ -359,7 +359,9 @@ describe("English and French", () => {
     expect(within(navFr).getByRole("button", { name: "Repas" })).toBeTruthy();
     for (const name of ["Favoris", "Messages", "Notifications", "Espace professionnel", "Compte"])
       expect(within(screen.getByRole("banner")).getByRole("button", { name })).toBeTruthy();
-    expect(screen.getByRole("searchbox", { name: "Rechercher des plats et des cuisines" })).toBeTruthy();
+    // With no kitchens yet, Food shows only the invitation card, in French.
+    expect(screen.getByRole("heading", { name: "Amenez votre cuisine sur Aura" })).toBeTruthy();
+    expect(screen.queryByRole("searchbox")).toBeNull();
     expect(within(footer).getByRole("button", { name: "Pour les entreprises" })).toBeTruthy();
     expect(within(footer).getByRole("button", { name: "Français" }).getAttribute("aria-pressed")).toBe("true");
     expect(document.documentElement.lang).toBe("fr");

@@ -48,6 +48,11 @@ afterEach(() => {
 
 describe("Not found page", () => {
   it("unknown paths show Not found with links home and a search, and are not indexed", async () => {
+    // Something is listed, so the home page has its search bar.
+    fixture.command.mockImplementation(async (path: string) =>
+      String(path).startsWith("/v1/catalog/")
+        ? { items: [{ id: "bag-1", name: "Market bag", price: 10, images: [] }] }
+        : { items: [], orders: [], notifications: [], conversations: [] });
     history.replaceState({}, "", "/this-page-does-not-exist");
     render(<WebPlatform />);
     expect(await screen.findByRole("heading", { level: 1, name: "We couldn't find that page" })).toBeTruthy();
