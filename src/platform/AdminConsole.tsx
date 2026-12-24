@@ -154,9 +154,16 @@ export function AdminConsole() {
     setBusy(true);
     setError(null);
     try {
-      const data = await command(
-        `/v1/admin/${tab}${after ? "?after=" + encodeURIComponent(after) : ""}`,
-      );
+      const page = (from?: string) =>
+        command(`/v1/admin/${tab}${from ? "?after=" + encodeURIComponent(from) : ""}`);
+      const data = await page(after);
+      // The filters run here, on what is loaded: without every page, a business
+      // waiting for review could be missing from "Pending".
+      for (let left = 19; tab === "applications" && data.nextCursor && left; left--) {
+        const next = await page(data.nextCursor);
+        data.items = [...data.items, ...next.items];
+        data.nextCursor = next.nextCursor;
+      }
       if (tab === "applications") {
         setItems((old) => (after ? [...old, ...data.items] : data.items));
       } else setAudit((old) => (after ? [...old, ...data.items] : data.items));
@@ -347,6 +354,7 @@ export function AdminConsole() {
                   "motors",
                   "driver",
                   "rides",
+                  "delivery_company",
                 ].map((v) => ({ value: v, label: label(v) })),
               ]}
             />
