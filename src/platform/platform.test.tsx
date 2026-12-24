@@ -206,6 +206,25 @@ it("customer membership cannot load the application queue", async () => {
     fixture.command.mock.calls.some(([p]) => p === "/v1/admin/applications"),
   ).toBe(false);
 });
+it("a delivery company waiting on a later page still shows in the approval list", async () => {
+  fixture.command.mockImplementation(async (path: string) => {
+    if (path === "/v1/admin/session") return { role: "admin" };
+    if (path === "/v1/admin/applications")
+      return {
+        items: [{ id: "a", name: "Old Kitchen", kind: "restaurant", reviewStatus: "approved" }],
+        nextCursor: "a",
+      };
+    if (path === "/v1/admin/applications?after=a")
+      return {
+        items: [{ id: "b", name: "Quick Riders", kind: "delivery_company", reviewStatus: "pending" }],
+        nextCursor: null,
+      };
+    return {};
+  });
+  wrap(<AdminConsole />);
+  await screen.findByRole("button", { name: /Quick Riders/ });
+  expect(screen.queryByRole("button", { name: /Old Kitchen/ })).toBeNull();
+});
 it("admin approval sends the reviewed version and an idempotency key", async () => {
   fixture.command.mockImplementation(async (path: string, body: any) => {
     if (path === "/v1/admin/session") return { role: "admin" };
